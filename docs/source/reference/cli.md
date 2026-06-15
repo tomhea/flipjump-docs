@@ -48,7 +48,7 @@ These apply in every mode:
 | `files` | The `.fj` files to assemble — or, with `--run`, the `.fjm` file to run. |
 | `-s`, `--silent` | Don't print assemble/run times or run statistics. |
 | `-d`, `--debug [PATH]` | Debug-file path, used for breakpoints. When you both assemble and run you may pass `-d` with no path and a temporary file is used. |
-| `--flipjump_version` | Print the installed flipjump version (e.g. `flipjump 1.5.0`) and exit. **New in 1.5.0** — note `-v`/`--version` is the unrelated `.fjm` format version below. |
+| `-V`, `--flipjump_version` | Print the installed flipjump version (e.g. `flipjump 1.5.0`) and exit. **New in 1.5.0** — note lowercase `-v`/`--version` is the unrelated `.fjm` format version below. |
 
 ## Assemble options
 
