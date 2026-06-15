@@ -71,15 +71,53 @@ Ignored when `--asm` is given.
 
 | Option | Meaning |
 |---|---|
-| `-t`, `--trace` | Print every opcode as it executes. Verbose — for the smallest programs only. |
+| `-t`, `--trace` | Print every opcode as it executes. Verbose — for the smallest programs only. Forces the featured (slower) engine. |
 | `--no_output` | Run the program but don't print its output. |
-| `--debug-ops-list LENGTH` | On a failing run, show the last `LENGTH` executed opcodes. |
+| `--profile` | Collect the full per-op statistics (flips/jumps percentages). Uses the slower featured run-loop. |
+| `--io MODE` | Pick the IO device — `standard` (terminal, the default) or `pc` (interactive window). See [Choosing an IO device](#choosing-an-io-device). |
+| `--debug-ops-list LENGTH` | On a run that ends abnormally, show the last `LENGTH` executed opcodes. Off by default (tracking them slows the engine); auto-enabled when debugging, tracing, or profiling. |
+| `--flat-max-words N` | The native engine's flat-storage window, in words (`2^23` by default). Memory below the window runs in the fast flat array; raising it costs startup time and memory (8 bytes per word), never per-op speed. |
 | `-b`, `--breakpoint NAME [NAME ...]` | Pause when execution reaches a label named exactly `NAME`. |
 | `-B`, `--breakpoint_contains NAME [NAME ...]` | Pause when reaching any label whose name *contains* `NAME`. |
 
+### Interpreter engines
+
+Since 1.5.0 the interpreter has three engines, picked automatically:
+
+- **Native engine** (~300M fj-ops/s) — a C extension prebuilt in the official wheels (Linux glibc/musl, macOS, Windows; every CPython ≥ 3.10). Used automatically whenever present. Set `FLIPJUMP_NO_NATIVE=1` to disable it, or `FLIPJUMP_FLAT_MAX_WORDS` to set the same limit as `--flat-max-words`.
+- **Fast loop** (~4M fj-ops/s) — pure Python, the fallback when the native engine isn't built.
+- **Featured loop** — used automatically for `--trace`, breakpoints, and `--profile`; collects the full per-op statistics.
+
+## Choosing an IO device
+
+`--io MODE` selects one complete IO device that owns all of the program's input and output:
+
+| Mode | Behaviour |
+|---|---|
+| `standard` *(default)* | Input/output over the terminal. |
+| `pc` | An interactive window: live keyboard input **and** a scaled 256-color screen, in one window the device owns. `F11` toggles fullscreen; closing the window stops the run. Needs pygame — `pip install "flipjump[io]"`. Works on Windows, Linux, and macOS. |
+
+```bash
+fj --run prog.fjm --io pc       # run with the keyboard+screen window
+```
+
+The language-level IO opcode is unchanged; the device just decides where those bits go (the `pc` screen even reads pixel data straight from program memory). See [Input / Output](../language/io.md#runtime-io-devices) for the language side.
+
 ## Debugging
 
-The `-d`/`-b`/`-B` options drive FlipJump's interactive debugger. Breakpoints are matched against label names, so they need debug information: when you assemble and run in one go, `-d` (no path) keeps it in a temporary file for you; when you split the phases, write the debug file at assemble time (`--asm -o out.fjm -d dir/debug.fjd`) and feed it back at run time (`--run out.fjm -d dir/debug.fjd -B label`).
+The `-d`/`-b`/`-B` options drive FlipJump's interactive CLI debugger. Breakpoints are matched against label names, so they need debug information: when you assemble and run in one go, `-d` (no path) keeps it in a temporary file for you; when you split the phases, write the debug file at assemble time (`--asm -o out.fjm -d dir/debug.fjd`) and feed it back at run time (`--run out.fjm -d dir/debug.fjd -B label`).
+
+At a breakpoint the debugger prints the current address (with its macro-stack label) and waits for a command. The commands are case-insensitive:
+
+| Command | Does |
+|---|---|
+| `h` / `help` / `?` | Show the help, including every `read` target format. |
+| `r` / `read TARGET` | Read a memory word or a FlipJump variable — by address, by label, or as a typed `:type:` variable (bit/hex/byte and their vectors). |
+| `s` / `step` | Execute one op. |
+| `skip N` | Execute `N` more ops, then stop (`N` decimal or `0x`-hex). |
+| `c` / `cont` / `continue` | Run to the next breakpoint. |
+| `c*` / `ca` / `continue all` | Run to the end, ignoring all remaining breakpoints. |
+| `q` / `quit` / `exit` | Stop the run (also Ctrl+C / EOF). |
 
 ## See also
 

@@ -19,7 +19,22 @@ That puts a `fj` script on your `PATH`. Sanity check:
 fj --version
 ```
 
-You should see a version string like `1.4.0`.
+You should see a version string like `1.5.0`.
+
+The wheels ship a prebuilt **native C interpreter engine** (CPython ≥ 3.10 on Linux, macOS, and Windows), so a plain `pip install flipjump` already runs at roughly **300M FlipJump ops/second**. No extra step — `fj` picks it up automatically, falling back to a pure-Python loop only if the native engine isn't available. See [the `fj` command](../reference/cli.md#run-options) for the engine-selection and `--profile` details.
+
+## Optional extras
+
+The base package assembles and runs everything. A few opt-in extras add more:
+
+```sh
+pip install "flipjump[io]"            # interactive keyboard + screen window (--io pc)
+pip install "flipjump[io,stats,tests]"  # everything
+```
+
+- **`[io]`** — the interactive IO devices, e.g. the pygame-backed window behind `fj --run prog.fjm --io pc` (live keyboard input and a 256-color screen).
+- **`[stats]`** — the interactive macro-usage graph (`--stats`).
+- **`[tests]`** — the libraries needed to run the project's test suite.
 
 ## Optional: clone the repo for examples and tests
 

@@ -9,6 +9,15 @@
 🚀 Try FlipJump in your browser — fj.tomhe.app
 ```
 
+:::{admonition} New in 1.5.0
+:class: tip
+
+- ⚡ **Native interpreter engine** — ~300M FlipJump ops/second, prebuilt in the wheels and used automatically. [Details →](reference/cli.md#interpreter-engines)
+- 🖥️ **Interactive IO** — `fj --run prog.fjm --io pc` opens a window with a live keyboard and a 256-color screen. [Details →](reference/cli.md#choosing-an-io-device)
+- 🐞 **CLI debugger** — breakpoints, single-step/skip, and memory/variable inspection. [Details →](reference/cli.md#debugging)
+- 📚 **New STL macros** — `hex.abs`, `hex.fill_bytes`, `hex.copy_bytes`. [Standard library →](stl/index.md)
+:::
+
 ## Where to start
 
 ::::{grid} 1 1 2 2
