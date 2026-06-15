@@ -40,6 +40,15 @@ User code rarely touches the IO opcode directly. The STL provides:
 
 A complete "Hello, World!" program is just `stl.startup_and_init_all` + `stl.output "Hello\n"` + `stl.loop`. See the [Hello World walkthrough](../getting-started/hello-world.md) for a guided tour.
 
+## Runtime IO devices
+
+The IO opcode above is the *language*-level contract: a program only ever flips and reads those fixed bits. Where those bits actually go is decided at **run time** by a pluggable IO device, chosen with `fj --run prog.fjm --io MODE`:
+
+- **`standard`** *(the default)* — input and output over the terminal, exactly as described above.
+- **`pc`** — an interactive window with live keyboard input and a scaled **256-color screen** that the device reads straight out of program memory. `F11` toggles fullscreen; closing the window stops the run. It needs pygame — `pip install "flipjump[io]"`.
+
+Because every device speaks the same IO opcode, a program written for the terminal also drives the `pc` window unchanged — only the device differs. See [Choosing an IO device](../reference/cli.md#choosing-an-io-device) for the CLI side.
+
 ## Reference
 
 The exact I/O addresses (`2*w` for the opcode, `3*w + #w` for the input bit) come from the upstream language design — for more depth see [esolangs.org/FlipJump#Input_/_Output](https://esolangs.org/wiki/FlipJump#Input_/_Output).
