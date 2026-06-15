@@ -16,12 +16,12 @@ pip install flipjump
 That puts a `fj` script on your `PATH`. Sanity check:
 
 ```sh
-fj --version
+fj --flipjump_version
 ```
 
-You should see a version string like `1.5.0`.
+You should see a version string like `flipjump 1.5.0`. (`--flipjump_version` is new in 1.5.0; the older `-v`/`--version` flag is the `.fjm` *format* version, not the package version.)
 
-The wheels ship a prebuilt **native C interpreter engine** (CPython ≥ 3.10 on Linux, macOS, and Windows), so a plain `pip install flipjump` already runs at roughly **300M FlipJump ops/second**. No extra step — `fj` picks it up automatically, falling back to a pure-Python loop only if the native engine isn't available. See [the `fj` command](../reference/cli.md#run-options) for the engine-selection and `--profile` details.
+The wheels ship a prebuilt **native C interpreter engine** (CPython ≥ 3.10 on Linux, macOS, and Windows), so a plain `pip install flipjump` already runs at roughly **300M FlipJump ops/second**. No extra step — `fj` picks it up automatically, falling back to a pure-Python loop only if the native engine isn't available. See [the `fj` command](../reference/cli.md#interpreter-engines) for the engine-selection and `--profile` details.
 
 ## Optional extras
 

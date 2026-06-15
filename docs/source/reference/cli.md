@@ -48,6 +48,7 @@ These apply in every mode:
 | `files` | The `.fj` files to assemble — or, with `--run`, the `.fjm` file to run. |
 | `-s`, `--silent` | Don't print assemble/run times or run statistics. |
 | `-d`, `--debug [PATH]` | Debug-file path, used for breakpoints. When you both assemble and run you may pass `-d` with no path and a temporary file is used. |
+| `--flipjump_version` | Print the installed flipjump version (e.g. `flipjump 1.5.0`) and exit. **New in 1.5.0** — note `-v`/`--version` is the unrelated `.fjm` format version below. |
 
 ## Assemble options
 
@@ -72,11 +73,10 @@ Ignored when `--asm` is given.
 | Option | Meaning |
 |---|---|
 | `-t`, `--trace` | Print every opcode as it executes. Verbose — for the smallest programs only. Forces the featured (slower) engine. |
-| `--no_output` | Run the program but don't print its output. |
 | `--profile` | Collect the full per-op statistics (flips/jumps percentages). Uses the slower featured run-loop. |
 | `--io MODE` | Pick the IO device — `standard` (terminal, the default) or `pc` (interactive window). See [Choosing an IO device](#choosing-an-io-device). |
 | `--debug-ops-list LENGTH` | On a run that ends abnormally, show the last `LENGTH` executed opcodes. Off by default (tracking them slows the engine); auto-enabled when debugging, tracing, or profiling. |
-| `--flat-max-words N` | The native engine's flat-storage window, in words (`2^23` by default). Memory below the window runs in the fast flat array; raising it costs startup time and memory (8 bytes per word), never per-op speed. |
+| `--flat-max-words N` | The native engine's flat-storage window, in words (`2^23` by default). Memory below the window runs in the fast flat array; raising it costs startup time and memory (8 bytes per word of window), never per-op speed. |
 | `-b`, `--breakpoint NAME [NAME ...]` | Pause when execution reaches a label named exactly `NAME`. |
 | `-B`, `--breakpoint_contains NAME [NAME ...]` | Pause when reaching any label whose name *contains* `NAME`. |
 
@@ -114,7 +114,7 @@ At a breakpoint the debugger prints the current address (with its macro-stack la
 | `h` / `help` / `?` | Show the help, including every `read` target format. |
 | `r` / `read TARGET` | Read a memory word or a FlipJump variable — by address, by label, or as a typed `:type:` variable (bit/hex/byte and their vectors). |
 | `s` / `step` | Execute one op. |
-| `skip N` | Execute `N` more ops, then stop (`N` decimal or `0x`-hex). |
+| `s` / `skip N` | Execute `N` more ops, then stop (`N` decimal or `0x`-hex). `s` with an argument means skip; without one it means step. |
 | `c` / `cont` / `continue` | Run to the next breakpoint. |
 | `c*` / `ca` / `continue all` | Run to the end, ignoring all remaining breakpoints. |
 | `q` / `quit` / `exit` | Stop the run (also Ctrl+C / EOF). |
