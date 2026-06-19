@@ -41,4 +41,4 @@ export APPDATA="$ISO_WIN"   # point Ghidra at the isolated config (where we inst
   -import "$FJM_WIN" \
   -scriptPath "$SCRIPTS_WIN" \
   -postScript "$SCRIPT" \
-  -deleteProject 2>&1 | grep -E "FJCHK|FJANALYZE|Using Loader|Using Language|ERROR|Exception" || true
+  -deleteProject 2>&1 | grep -E "FJ[A-Z]+ |Using Loader|Using Language|ERROR|Exception" || true

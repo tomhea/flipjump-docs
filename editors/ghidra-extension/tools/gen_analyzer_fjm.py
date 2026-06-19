@@ -42,12 +42,12 @@ WORDS = [
 #   op4 @byte8 : flip=0x09          jump=0x12          -> "0x9 ; 0x12"    (default)
 #   op5 @byte10: flip=0x07          jump=0x16          -> "0x7 ; 0x16"    (default)
 WORDS_DISPLAY = [
-    0x10, 0x06,
-    0x11, 0x08,
-    0x00, 0x0A,
-    0x20, 0x40,
-    0x09, 0x12,
-    0x07, 0x16,
+    0x10, 0x06,   # op0 @0 : IO ; 0x6
+    0x11, 0x08,   # op1 @2 : IO+1 ; 0x8
+    0x00, 0x0A,   # op2 @4 : ; 0xa            (missing flip)
+    0x20, 0x40,   # op3 @6 : 0x20 ;           (#5 jump to next op @byte8)
+    0x09, 0x20,   # op4 @8 : 0x9 ; 0x2*dw     (jump to op-aligned 0x20=2*dw=byte4)
+    0x00, 0x30,   # op5 @10: ; 0x3*dw         (#1 data: flip 0, jump 3*dw)
 ]
 
 
@@ -64,6 +64,24 @@ def main() -> None:
     w2.add_simple_segment_with_data(0, WORDS_DISPLAY)
     w2.write_to_file()
     print(f"wrote {path2} ({len(WORDS_DISPLAY)} words)")
+
+    # Flip-equate demo (#2): a variable at op0 (bit 0), then ops flipping it at label-relative
+    # offsets. w=8 -> dw=16, dbit=12.
+    #   op0 @0 : flip=0x05 jump=0x10(dw)  -> VARIABLE, labelled var_0
+    #   op1 @2 : flip=0x0e(14=0+dbit+2)   -> flip shows "var_0 + dbit + 2"
+    #   op2 @4 : flip=0x03(0+3, <dbit)    -> flip shows "var_0 + 3"
+    #   op3 @6 : flip=0x07 jump=0x06      -> plain op (self-ish), no label base
+    words_flip = [
+        0x05, 0x10,
+        0x0E, 0x06,
+        0x03, 0x08,
+        0x07, 0x06,
+    ]
+    path3 = OUT / "flip_demo.fjm"
+    w3 = Writer(path3, 8, FJMVersion.BaseVersion)
+    w3.add_simple_segment_with_data(0, words_flip)
+    w3.write_to_file()
+    print(f"wrote {path3} ({len(words_flip)} words)")
 
 
 if __name__ == "__main__":

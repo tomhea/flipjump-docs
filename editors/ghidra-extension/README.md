@@ -9,9 +9,10 @@ bit-address `a`, then jumps to bit-address `b`.
   word-addressable memory into Ghidra's byte-addressable blocks.
 - **Processor** (`flipjump` SLEIGH module) — models the single `flip ; jump` instruction with
   strict bit-to-byte P-Code, in four word-size variants (`flipjump:LE:{8,16,32,64}:default`).
-- **Analyzer** (`FlipJumpAnalyzer`) — code/data/variable/input classification (non-code slots are
-  laid out as single `dw`-bit data units so the whole image reads in op-sized cells), `flip`/`jump`
-  Xrefs, IO and `dbit` labelling, and self-loop / self-modifying-op bookmarks.
+- **Analyzer** (`FlipJumpAnalyzer`) — disassembles every op (so the whole image reads in op-sized
+  cells and the instruction count equals the op count), classifies each as code/data/variable/input,
+  and adds `flip`/`jump` Xrefs, IO and `label + dbit + x` operand annotations, `data_`/`var_` labels,
+  and self-loop / self-modifying-op bookmarks.
 
 Built and tested against **Ghidra 12.1** with **JDK 21**.
 
@@ -43,12 +44,22 @@ FlipJump conventions:
 | `flip == 0` | `; b` | flip of bit 0 is a no-op; the flip is "missing" |
 | `flip == 2w` | `IO ; b` | flipping bit `2w` outputs `0` |
 | `flip == 2w+1` | `IO+1 ; b` | flipping bit `2w+1` outputs `1` |
+| `flip` is `label + k` (`k < dw`) | `label + k`, or `label + dbit + x` if `k == dbit+x` | flip into a labelled variable, shown relative to it |
+| `jump` is `k·dw` (op-aligned) | `k*dw` | op-index form (jump targets land on op boundaries) |
 | `jump` targets the next op | `a ;` | sequential fall-through; the jump is omitted |
+| data op (`flip 0`, `jump k·dw`) | `; k*dw` (labelled `data_<bit-addr>` above `16·dw`) | a data word |
 
-`IO` vs `IO+1` are distinct because they select which bit is output — they live in the same *byte*,
-so this distinction is in the SLEIGH operand (bit-granular), not a byte-granular reference. The
-"omit jump on fall-through" case can't be a token pattern (it depends on the op's own address), so
-the loader sets a `jnext` context bit on those ops and the SLEIGH spec has a matching constructor.
+Notes:
+- `IO` vs `IO+1` are distinct because they select which bit is output — they live in the same
+  *byte*, so this distinction is in the SLEIGH operand (bit-granular), not a byte-granular reference.
+- The flip `label + offset` / `label + dbit + x` text is bit-granular, which Ghidra references can't
+  express (they're byte-granular). It's done with an **equate** keyed on the flip's bit-value (which
+  uniquely identifies the target); the WRITE xref is kept as a non-primary reference so it still
+  appears in the xref list without overriding the equate text.
+- "Omit jump on fall-through" can't be a token pattern (it depends on the op's own address), so the
+  loader sets a `jnext` context bit on those ops and the SLEIGH spec has a matching constructor.
+- Every op is disassembled as an instruction (no data items), so the instruction count equals the
+  op count (`# of Bytes / (Address Size · 2)`, one op = two words).
 
 The four language variants exist because `w` is fixed per file (in the header) but a `.slaspec` is
 static; the Loader picks `flipjump:LE:<w>:default` from the header's `word_size`. For `w=64`,

@@ -8,8 +8,6 @@ import ghidra.app.cmd.disassemble.DisassembleCommand;
 import ghidra.app.services.AbstractAnalyzer;
 import ghidra.app.services.AnalyzerType;
 import ghidra.app.util.importer.MessageLog;
-import ghidra.program.model.data.AbstractIntegerDataType;
-import ghidra.program.model.data.DataType;
 import ghidra.program.model.address.Address;
 import ghidra.program.model.address.AddressSetView;
 import ghidra.program.model.address.AddressSpace;
@@ -19,7 +17,10 @@ import ghidra.program.model.listing.Program;
 import ghidra.program.model.mem.Memory;
 import ghidra.program.model.mem.MemoryAccessException;
 import ghidra.program.model.mem.MemoryBlock;
+import ghidra.program.model.symbol.Equate;
+import ghidra.program.model.symbol.EquateTable;
 import ghidra.program.model.symbol.RefType;
+import ghidra.program.model.symbol.Reference;
 import ghidra.program.model.symbol.ReferenceManager;
 import ghidra.program.model.symbol.SourceType;
 import ghidra.program.model.symbol.Symbol;
@@ -142,21 +143,33 @@ public class FlipJumpAnalyzer extends AbstractAnalyzer {
 		SymbolTable symbols = program.getSymbolTable();
 		ensureIoLabel(symbols, ram, dw);
 
+		// Every FlipJump op is disassembled as an instruction (so the whole image reads in dw-bit
+		// op cells and the instruction count equals the op count). Classification only drives the
+		// per-kind markup below.
 		for (Op op : ops) {
 			monitor.checkCancelled();
 			Address at = ram.getAddress(op.byteAddr);
+			if (listing.getInstructionAt(at) == null) {
+				try {
+					listing.clearCodeUnits(at, at.add(opBytes - 1), false);
+				} catch (Exception e) {
+					// ignore
+				}
+				new DisassembleCommand(at, null, false).applyTo(program, monitor);
+			}
 			switch (op.kind) {
 				case DATA:
-					makeWordPair(program, listing, at, opBytes);
 					setComment(listing, at, "FlipJump: data");
+					// Label real data (above the 16*dw reserved/low region) by its bit-address.
+					if (op.byteAddr * 8L > 16L * dw) {
+						createLabel(symbols, at, "data_" + Long.toHexString(op.byteAddr * 8L));
+					}
 					break;
 				case VARIABLE:
-					makeWordPair(program, listing, at, opBytes);
-					createLabel(symbols, ram.getAddress(op.byteAddr), "var_" + Long.toHexString(op.byteAddr));
+					createLabel(symbols, at, "var_" + Long.toHexString(op.byteAddr * 8L));
 					setComment(listing, at, "FlipJump: variable");
 					break;
 				case INPUT:
-					makeWordPair(program, listing, at, opBytes);
 					setComment(listing, at, "FlipJump: input jump");
 					break;
 				case INSTRUCTION:
@@ -203,12 +216,14 @@ public class FlipJumpAnalyzer extends AbstractAnalyzer {
 		Address flipTarget = ram.getAddress(flipByte);
 		Address jumpTarget = ram.getAddress(jumpByte);
 
-		// WRITE reference to the flipped byte (the flip is rendered as the mnemonic). The
-		// COMPUTED_JUMP reference to the jump target (operand 0) is omitted when the jump simply
-		// falls through to the next op (that op renders with the jump hidden — see the jnext bit).
-		refs.addMemoryReference(at, flipTarget, RefType.WRITE, SourceType.ANALYSIS, CodeUnit.MNEMONIC);
+		// WRITE reference to the flipped byte (flip is operand 0), kept NON-primary so it appears in
+		// the xref list without driving the operand display — the bit-granular "label + offset"
+		// equate (added below) renders instead of Ghidra's byte-granular "offset label+N".
+		Reference wref = refs.addMemoryReference(at, flipTarget, RefType.WRITE, SourceType.ANALYSIS, 0);
+		refs.setPrimary(wref, false);
+		// COMPUTED_JUMP to the jump target (operand 1), omitted on fall-through to the next op.
 		if (jumpByte != op.byteAddr + opBytes) {
-			refs.addMemoryReference(at, jumpTarget, RefType.COMPUTED_JUMP, SourceType.ANALYSIS, 0);
+			refs.addMemoryReference(at, jumpTarget, RefType.COMPUTED_JUMP, SourceType.ANALYSIS, 1);
 		}
 
 		// Self-loop: jump target byte == this op's byte address.
@@ -230,8 +245,8 @@ public class FlipJumpAnalyzer extends AbstractAnalyzer {
 		// IO / IO+1 by the SLEIGH spec, so it needs no comment.)
 		annotateIo(listing, at, "jump", op.jump, dw);
 
-		// dbit annotation: a flip offset of dbit+x (x in 0..7) from a preceding label.
-		annotateDbit(symbols, listing, ram, at, op.flip, dbit);
+		// Flip operand shown as "label + offset" (or "label + dbit + x") via an equate.
+		annotateFlipEquate(program, symbols, ram, at, op.flip, dw, dbit);
 	}
 
 	private void annotateIo(Listing listing, Address at, String which, long value, long dw) {
@@ -240,22 +255,34 @@ public class FlipJumpAnalyzer extends AbstractAnalyzer {
 		}
 	}
 
-	private void annotateDbit(SymbolTable symbols, Listing listing, AddressSpace ram, Address at,
-			long flip, int dbit) {
-		long flipByte = flip >> 3;
-		// A dbit access points at base + dbit + x; the base label is a few bytes below flipByte.
-		long scanBytes = (dbit / 8) + 2;
-		for (long b = flipByte; b >= flipByte - scanBytes && b >= 0; b--) {
-			Symbol sym = symbols.getPrimarySymbol(ram.getAddress(b));
-			if (sym == null) {
-				continue;
+	/** Show the flip operand as "label + offset" (offset &lt; dw, in bits), special-casing the
+	 *  variable-access pattern as "label + dbit + x". Implemented with an equate keyed on the flip
+	 *  bit-value (which uniquely identifies the target), since Ghidra references are byte-granular
+	 *  and cannot express a sub-byte offset. Skips the values the SLEIGH spec already renders
+	 *  specially (0, the two IO bits). */
+	private void annotateFlipEquate(Program program, SymbolTable symbols, AddressSpace ram,
+			Address at, long flip, long dw, int dbit) {
+		if (flip == 0 || flip == dw || flip == dw + 1) {
+			return;
+		}
+		long base = (flip / dw) * dw;          // dw-aligned start of the target's op/variable
+		long offset = flip - base;             // 0 <= offset < dw  (bits)
+		Symbol sym = symbols.getPrimarySymbol(ram.getAddress(base >> 3));
+		if (sym == null) {
+			return;
+		}
+		String text = (offset >= dbit && offset < dbit + 8)
+				? sym.getName() + " + dbit + " + (offset - dbit)
+				: sym.getName() + " + " + offset;
+		try {
+			EquateTable et = program.getEquateTable();
+			Equate eq = et.getEquate(text);
+			if (eq == null) {
+				eq = et.createEquate(text, flip);
 			}
-			long baseBit = b * 8;
-			long off = flip - baseBit;
-			if (off >= dbit && off < dbit + 8) {
-				appendComment(listing, at, "flip -> " + sym.getName() + " + dbit + " + (off - dbit));
-			}
-			return; // nearest preceding label only
+			eq.addReference(at, 0); // flip is operand 0
+		} catch (Exception e) {
+			// ignore — markup is best-effort and must not abort analysis
 		}
 	}
 
@@ -296,19 +323,6 @@ public class FlipJumpAnalyzer extends AbstractAnalyzer {
 			symbols.createLabel(at, name, SourceType.ANALYSIS);
 		} catch (InvalidInputException e) {
 			// ignore — a bad/duplicate name is not fatal to analysis
-		}
-	}
-
-	/** Render a non-instruction op slot as a single dw-bit (one-op) unsigned data item, so the
-	 *  whole memory is laid out in dw-bit units like the instructions are (not loose bytes). */
-	private static void makeWordPair(Program program, Listing listing, Address at, int opBytes) {
-		try {
-			listing.clearCodeUnits(at, at.add(opBytes - 1), false);
-			DataType dt = AbstractIntegerDataType.getUnsignedDataType(opBytes,
-					program.getDataTypeManager());
-			listing.createData(at, dt);
-		} catch (Exception e) {
-			// ignore — markup is best-effort and must not abort analysis
 		}
 	}
 

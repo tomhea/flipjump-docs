@@ -22,10 +22,15 @@
 fdisp:        is $(P_ZERO) { local v:$(WS) = 0;        export v; }
 fdisp: "IO"   is $(P_IO0)  { local v:$(WS) = $(DW);    export v; }
 fdisp: "IO+1" is $(P_IO1)  { local v:$(WS) = $(DW1);   export v; }
-fdisp: flipval is flipval  { local v:$(WS) = flipval;  export v; }
+# Default: export the flip as a constant scalar (not a dynamic temp) so the analyzer's equates,
+# which render "label + offset" / "label + dbit + x", actually bind to the operand.
+fdisp: flipval is flipval  { export *[const]:$(WS) flipval; }
 
 # ---- jump operand: display + exported bit-address value ----
-jdisp: jumpval is jumpval       { local v:$(WS) = jumpval; export v; }
+# Op-aligned jump targets (a multiple of dw) are shown as "<k>*dw" (k = op index); otherwise the
+# raw bit-address. (jlow/jmul split jumpval at the dw bit boundary.)
+jdisp: jmul^"*dw" is jlow=0 & jmul { local v:$(WS) = jmul << $(LOG2DW); export v; }
+jdisp: jumpval    is jumpval       { local v:$(WS) = jumpval;          export v; }
 
 # flip the bit at bit-address `addr` (shared by both constructors below).
 macro flipbit(addr) {
@@ -37,14 +42,15 @@ macro flipbit(addr) {
     *[ram]:1 foff = cur ^ mask;
 }
 
-# The `jnext` context bit (set by the loader when this op's jump targets the very next op) selects
-# whether the jump operand is shown. jnext=0 -> "flip ; jump"; jnext=1 -> "flip ;" (jump omitted).
-:""^fdisp ";" jdisp is jnext=0 & fdisp ; jdisp {
+# Empty mnemonic, so flip is operand 0 (a scalar the analyzer can attach equates to) and jump is
+# operand 1. The `jnext` context bit (set by the loader when this op's jump targets the very next
+# op) selects whether the jump operand is shown: jnext=0 -> "flip ; jump"; jnext=1 -> "flip ;".
+:"" fdisp ";" jdisp is jnext=0 & fdisp ; jdisp {
     flipbit(fdisp);
     local jaddr:$(WS) = jdisp >> 3;
     goto [jaddr];
 }
-:""^fdisp ";" is jnext=1 & fdisp ; jdisp {
+:"" fdisp ";" is jnext=1 & fdisp ; jdisp {
     flipbit(fdisp);
     local jaddr:$(WS) = jdisp >> 3;
     goto [jaddr];

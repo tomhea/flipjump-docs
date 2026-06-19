@@ -14,11 +14,12 @@ define context contextreg
 ;
 
 define token flipword (32) flipval=(0,31);
-define token jumpword (32) jumpval=(0,31);
+define token jumpword (32) jumpval=(0,31) jlow=(0,5) jmul=(6,31);
 
 @define WS "4"    # word size in bytes (w/8)
 @define DW "64"   # dw = 2w (bit-address of the IO output-0 bit)
 @define DW1 "65"  # dw+1 (bit-address of the IO output-1 bit)
+@define LOG2DW "6"  # log2(dw)
 @define P_ZERO "flipval=0"
 @define P_IO0  "flipval=64"
 @define P_IO1  "flipval=65"

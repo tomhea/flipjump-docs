@@ -33,7 +33,8 @@ run() { # <label> <expected-marker> <command...>
 
 run "Parser golden tests"            "OK"            bash "$HERE/run_tests.sh"
 run "Headless loader/SLEIGH (real w=64/v3)" "FJCHK PASS" bash "$HERE/headless_test.sh" real_func_tests_func1 FjmHeadlessCheck.java
-run "Headless display rules (w=8: f;j, IO/IO+1, missing flip, omit jump)" "FJCHK PASS" bash "$HERE/headless_test.sh" display_demo FjmHeadlessCheck.java
+run "Headless display rules (w=8: f;j, IO/IO+1, missing flip, omit jump, data ;x*dw)" "FJCHK PASS" bash "$HERE/headless_test.sh" display_demo FjmHeadlessCheck.java
+run "Headless flip equates (label+offset / label+dbit+x)" "FJEQ PASS" bash "$HERE/headless_test.sh" flip_demo FjmEquateCheck.java
 run "Headless analyzer"              "FJANALYZE PASS" bash "$HERE/headless_test.sh" analyzer_demo FjmAnalyzeCheck.java
 
 echo "=================================================================="
