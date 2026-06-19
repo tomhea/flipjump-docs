@@ -215,14 +215,43 @@ public class FlipJumpAnalyzer extends AbstractAnalyzer {
 
 		long flipByte = op.flip >> 3;
 		long jumpByte = op.jump >> 3;
-		Address flipTarget = ram.getAddress(flipByte);
 		Address jumpTarget = ram.getAddress(jumpByte);
 
-		// WRITE reference to the flipped byte (flip is operand 0), kept NON-primary so it appears in
-		// the xref list without driving the operand display — the bit-granular "label + offset"
-		// equate (added below) renders instead of Ghidra's byte-granular "offset label+N".
-		Reference wref = refs.addMemoryReference(at, flipTarget, RefType.WRITE, SourceType.ANALYSIS, 0);
-		refs.setPrimary(wref, false);
+		// Flip operand (operand 0): hybrid display + xref.
+		//  - When the flip lands in a labelled variable/op, render "label + offset" (or
+		//    "label + dbit + x") via an equate, and point the WRITE xref at that base label so the
+		//    base's XREF list lists the access. (Equates can't navigate and references are
+		//    byte-granular, so the xref is the way to reach the base from here.)
+		//  - Otherwise point the WRITE xref at the flipped byte itself.
+		// The WRITE reference is kept NON-primary so it never overrides the operand's equate text.
+		if (op.flip != 0) {
+			long base = (op.flip / dw) * dw;
+			long offset = op.flip - base;
+			Address baseAddr = ram.getAddress(base >> 3);
+			Symbol baseSym = symbols.getPrimarySymbol(baseAddr);
+			boolean io = (op.flip == dw || op.flip == dw + 1);
+
+			Address writeTarget = (baseSym != null) ? baseAddr : ram.getAddress(flipByte);
+			Reference wref = refs.addMemoryReference(at, writeTarget, RefType.WRITE, SourceType.ANALYSIS, 0);
+			refs.setPrimary(wref, false);
+
+			if (baseSym != null && !io) {
+				String text = (offset >= dbit && offset < dbit + 8)
+						? baseSym.getName() + " + dbit + " + (offset - dbit)
+						: baseSym.getName() + " + " + offset;
+				try {
+					EquateTable et = program.getEquateTable();
+					Equate eq = et.getEquate(text);
+					if (eq == null) {
+						eq = et.createEquate(text, op.flip);
+					}
+					eq.addReference(at, 0);
+				} catch (Exception e) {
+					// best-effort
+				}
+			}
+		}
+
 		// COMPUTED_JUMP to the jump target (operand 1), omitted on fall-through to the next op.
 		if (jumpByte != op.byteAddr + opBytes) {
 			refs.addMemoryReference(at, jumpTarget, RefType.COMPUTED_JUMP, SourceType.ANALYSIS, 1);
@@ -237,8 +266,8 @@ public class FlipJumpAnalyzer extends AbstractAnalyzer {
 		// Self-modifying op: a flip target landing inside any identified instruction's bytes.
 		for (long[] ext : insnExtents) {
 			if (flipByte >= ext[0] && flipByte < ext[1]) {
-				program.getBookmarkManager().setBookmark(flipTarget, BM_WARNING, BM_CATEGORY,
-						"self-modified op (flip from " + at + ")");
+				program.getBookmarkManager().setBookmark(ram.getAddress(flipByte), BM_WARNING,
+						BM_CATEGORY, "self-modified op (flip from " + at + ")");
 				break;
 			}
 		}
@@ -246,45 +275,11 @@ public class FlipJumpAnalyzer extends AbstractAnalyzer {
 		// IO operand annotation for the jump side. (Flip-to-IO is shown directly in the opcode as
 		// IO / IO+1 by the SLEIGH spec, so it needs no comment.)
 		annotateIo(listing, at, "jump", op.jump, dw);
-
-		// Flip operand shown as "label + offset" (or "label + dbit + x") via an equate.
-		annotateFlipEquate(program, symbols, ram, at, op.flip, dw, dbit);
 	}
 
 	private void annotateIo(Listing listing, Address at, String which, long value, long dw) {
 		if (value >= dw && value < 2 * dw) {
 			appendComment(listing, at, which + " -> IO + " + (value - dw));
-		}
-	}
-
-	/** Show the flip operand as "label + offset" (offset &lt; dw, in bits), special-casing the
-	 *  variable-access pattern as "label + dbit + x". Implemented with an equate keyed on the flip
-	 *  bit-value (which uniquely identifies the target), since Ghidra references are byte-granular
-	 *  and cannot express a sub-byte offset. Skips the values the SLEIGH spec already renders
-	 *  specially (0, the two IO bits). */
-	private void annotateFlipEquate(Program program, SymbolTable symbols, AddressSpace ram,
-			Address at, long flip, long dw, int dbit) {
-		if (flip == 0 || flip == dw || flip == dw + 1) {
-			return;
-		}
-		long base = (flip / dw) * dw;          // dw-aligned start of the target's op/variable
-		long offset = flip - base;             // 0 <= offset < dw  (bits)
-		Symbol sym = symbols.getPrimarySymbol(ram.getAddress(base >> 3));
-		if (sym == null) {
-			return;
-		}
-		String text = (offset >= dbit && offset < dbit + 8)
-				? sym.getName() + " + dbit + " + (offset - dbit)
-				: sym.getName() + " + " + offset;
-		try {
-			EquateTable et = program.getEquateTable();
-			Equate eq = et.getEquate(text);
-			if (eq == null) {
-				eq = et.createEquate(text, flip);
-			}
-			eq.addReference(at, 0); // flip is operand 0
-		} catch (Exception e) {
-			// ignore — markup is best-effort and must not abort analysis
 		}
 	}
 
