@@ -43,19 +43,18 @@ public class FjmHeadlessCheck extends GhidraScript {
 			println("FJCHK PCODE " + op.toString());
 		}
 
-		// Follow one step of control flow to confirm the jump target disassembled too.
-		Instruction next = getInstructionAt(currentProgram.getAddressFactory()
-				.getDefaultAddressSpace().getAddress(2));
-		println("FJCHK SECOND " + (next == null ? "none" : next.toString()));
+		// An instruction is two words (2w bits); its byte length is w/4, derived from the language.
+		int w = Integer.parseInt(currentProgram.getLanguageID().getIdAsString().split(":")[2]);
+		int expectedLen = w / 4;
 
 		if (!"FJ".equals(ins.getMnemonicString())) {
 			println("FJCHK FAIL bad-mnemonic:" + ins.getMnemonicString());
 			return;
 		}
-		if (ins.getLength() != 2) {
-			println("FJCHK FAIL bad-length:" + ins.getLength());
+		if (ins.getLength() != expectedLen) {
+			println("FJCHK FAIL bad-length:" + ins.getLength() + " expected:" + expectedLen);
 			return;
 		}
-		println("FJCHK PASS");
+		println("FJCHK PASS (w=" + w + ")");
 	}
 }

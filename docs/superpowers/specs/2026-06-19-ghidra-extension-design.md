@@ -94,10 +94,12 @@ vendored corpus (5 cases, incl. real LZMA2 + relative jumps). `tools/run_tests.s
 SLEIGH compilation, the Loader, and the Analyzer are exercised end-to-end via Ghidra's headless
 `analyzeHeadless` (no GUI) in later milestones.
 
-## Milestones
+## Milestones — all complete
 
-1. **FjmFile parser** + golden data + plain-`java` tests — *done, 21/21 passing*.
-2. SLEIGH (`.ldefs`/`.cspec`/`.sinc` + 4 `.slaspec`), compiled via gradle.
-3. `FlipJumpLoader` adapter + headless import smoke test.
-4. `FlipJumpAnalyzer` (heuristics, Xrefs, IO/dbit labels, SMC bookmarks) + headless analysis test.
-5. `buildExtension` → installable `.zip`, README, final verification.
+1. **FjmFile parser** + golden data + plain-`java` tests — done, 21/21 passing.
+2. SLEIGH (`.ldefs`/`.cspec`/`.sinc` + 4 `.slaspec`), compiled via SleighCompile — done, all 4 compile.
+3. `FlipJumpLoader` adapter + headless import smoke test — done, verified in Ghidra 12.1 headless.
+4. `FlipJumpAnalyzer` (heuristics, Xrefs, IO/dbit labels, SMC bookmarks) + headless analysis test —
+   done, `FJANALYZE PASS`.
+5. `buildExtension` → installable `.zip`, README, full-suite verification (`tools/verify_all.sh`,
+   `ALL CHECKS PASSED`, incl. a real w=64/v3 corpus file through the full pipeline) — done.

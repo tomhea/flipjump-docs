@@ -1,43 +1,78 @@
 # FlipJump Ghidra extension
 
-A [Ghidra](https://ghidra-sre.org/) extension for reverse-engineering FlipJump `.fjm` binaries:
+A [Ghidra](https://ghidra-sre.org/) extension for reverse-engineering FlipJump `.fjm` binaries.
+FlipJump is a one-instruction-set computer: the single instruction `a;b` flips (inverts) the bit at
+bit-address `a`, then jumps to bit-address `b`.
 
-- **Loader** (`FlipJumpLoader`) — parses the `.fjm` format (versions 0–3, incl. raw-LZMA2
-  compression and relative jumps), maps word-addressable memory into Ghidra's byte-addressable
-  blocks.
+- **Loader** (`FlipJumpLoader`) — parses the `.fjm` format (versions 0–3, including raw-LZMA2
+  compression and relative jumps), selects the matching word-size language, and maps
+  word-addressable memory into Ghidra's byte-addressable blocks.
 - **Processor** (`flipjump` SLEIGH module) — models the single `flip ; jump` instruction with
-  strict bit-to-byte P-Code, in four word-size variants (8/16/32/64).
-- **Analyzer** (`FlipJumpAnalyzer`) — code/data/variable heuristics, IO and `dbit` labelling,
-  Xrefs, and self-modifying-op bookmarks.
+  strict bit-to-byte P-Code, in four word-size variants (`flipjump:LE:{8,16,32,64}:default`).
+- **Analyzer** (`FlipJumpAnalyzer`) — code/data/variable/input classification, `flip`/`jump`
+  Xrefs, IO and `dbit` labelling, and self-loop / self-modifying-op bookmarks.
 
 Built and tested against **Ghidra 12.1** with **JDK 21**.
 
-## Status
+## Status — complete
 
-Work in progress — see [the design doc](../../docs/superpowers/specs/2026-06-19-ghidra-extension-design.md).
+All milestones implemented and verified (see [the design doc](../../docs/superpowers/specs/2026-06-19-ghidra-extension-design.md)):
 
-- [x] M1 — `.fjm` parser core (`FjmFile`) + golden tests (21/21 passing)
-- [ ] M2 — SLEIGH processor module
-- [ ] M3 — Loader (Ghidra adapter) + headless smoke test
-- [ ] M4 — Analyzer
-- [ ] M5 — packaged `.zip` + final verification
+- [x] **M1** — `.fjm` parser core (`FjmFile`) + golden tests (21/21 passing)
+- [x] **M2** — SLEIGH processor module (4 word-size variants)
+- [x] **M3** — Loader (Ghidra adapter) + headless smoke test
+- [x] **M4** — Analyzer (heuristics, Xrefs, labels, bookmarks)
+- [x] **M5** — packaged `.zip`, docs, full-suite verification
+
+## How it maps bit-addresses to Ghidra
+
+FlipJump memory is bit-addressed; Ghidra is byte-addressed. The extension uses a flat
+little-endian byte layout where bit-address `a` lives at byte `a>>3`, bit `a&7`:
+
+- **flip**: `b = *[ram]:1 (a>>3); *[ram]:1 (a>>3) = b ^ (1 << (a&7))`
+- **jump**: `goto [ram](b>>3)` — always the *byte* address, never the raw bit-address.
+
+The four language variants exist because `w` is fixed per file (in the header) but a `.slaspec` is
+static; the Loader picks `flipjump:LE:<w>:default` from the header's `word_size`. For `w=64`,
+`dw=128` exceeds SLEIGH's 64-bit token cap, so the two operands use two 64-bit tokens.
+
+Note: because FlipJump addresses are bit-granular while Ghidra references/labels are byte-granular,
+the analyzer emits the byte-granular `flip`/`jump` references as real Ghidra references, while the
+bit-level `IO + n` and `label + dbit + x` offsets are emitted as EOL comments.
 
 ## Building
 
 ```sh
 cd editors/ghidra-extension
-GHIDRA_INSTALL_DIR="/path/to/ghidra_12.1_PUBLIC" ./gradlew buildExtension
-# -> dist/*.zip, installable via Ghidra's File > Install Extensions
+GHIDRA_INSTALL_DIR="/path/to/ghidra_12.1_PUBLIC" bash tools/build_ext.sh
+# -> dist/ghidra_<ver>_<date>_FlipJump.zip
 ```
 
-## Testing the parser core
+Compiling SLEIGH and packaging are separate steps; `tools/build_ext.sh` runs `tools/build_sleigh.sh`
+(SleighCompile) then `gradlew buildExtension`. The only third-party dependency, `org.tukaani.xz`
+(raw LZMA2 for version-3 files), ships inside Ghidra, so the build needs no network.
 
-The `.fjm` parser has no Ghidra dependencies and is tested with a plain JDK (no gradle/JUnit/network)
-against golden memory dumps produced by the vendored reference implementation:
+## Installing
+
+In Ghidra: **File ▸ Install Extensions ▸ +**, choose the built `.zip`, and restart. Then import a
+`.fjm` file — the FlipJump loader is selected automatically. (For headless/CI, extract the zip into
+Ghidra's user extensions dir, e.g. `%APPDATA%/ghidra/ghidra_12.1_PUBLIC/Extensions/`.)
+
+## Testing
 
 ```sh
-# regenerate golden .fjm + expected-memory dumps from vendor/flip-jump
-.venv/Scripts/python.exe editors/ghidra-extension/tools/gen_golden.py
-# compile + run the golden comparison
-bash editors/ghidra-extension/tools/run_tests.sh
+# Everything (parser golden + headless loader/SLEIGH on w=8 and real w=64/v3 + analyzer):
+bash tools/verify_all.sh
+
+# Just the dependency-free parser core (plain JDK, no gradle/JUnit/network):
+.venv/Scripts/python.exe tools/gen_golden.py   # golden dumps from vendor/flip-jump
+bash tools/run_tests.sh
+
+# Headless integration (installs the built extension into Ghidra's user dir, imports, inspects):
+bash tools/headless_test.sh prog_w8_v0    FjmHeadlessCheck.java   # loader + SLEIGH
+bash tools/headless_test.sh analyzer_demo FjmAnalyzeCheck.java    # analyzer markup
 ```
+
+The parser is validated against the vendored reference implementation (`vendor/flip-jump`): golden
+memory dumps come from the reference `Reader`, across every `(word_size, version)` combination plus
+real compiler-produced corpus files.

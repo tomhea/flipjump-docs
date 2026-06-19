@@ -1,12 +1,16 @@
 # FlipJump editor tooling
 
-Syntax highlighting for `.fj` files in VS Code and JetBrains IDEs.
+Syntax highlighting for `.fj` files in VS Code and JetBrains IDEs, plus a Ghidra
+extension for reverse-engineering compiled `.fjm` binaries.
 
 - **VS Code** is driven by a TextMate grammar ported from the docs-site Pygments
   lexer (the IDE's Monaco tokenizer).
 - **JetBrains** uses a native plugin with its own lexer (JetBrains can't apply
   custom TextMate themes). It lives in [`jetbrains-plugin/`](jetbrains-plugin/)
   and has its own README.
+- **Ghidra** has a reverse-engineering extension (`.fjm` loader, SLEIGH
+  processor module, and analyzer). It lives in
+  [`ghidra-extension/`](ghidra-extension/) and has its own README.
 
 This directory holds the canonical grammar/theme and the VS Code extension.
 Layout:
