@@ -11,6 +11,7 @@ GHIDRA="${GHIDRA_INSTALL_DIR:-C:/Program Files/ghidra_12.1_PUBLIC}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 EXT="$(dirname "$HERE")"
 STEM="${1:-prog_w8_v0}"
+SCRIPT="${2:-FjmHeadlessCheck.java}"
 FJM="$EXT/tools/golden/$STEM.fjm"
 
 # Ghidra version tag (matches the install dir name's suffix), used to find the user Extensions dir.
@@ -36,5 +37,5 @@ export MSYS2_ARG_CONV_EXCL='*'; export MSYS_NO_PATHCONV=1
 "$GHIDRA/support/analyzeHeadless.bat" "$PROJ_WIN" fjmtest \
   -import "$FJM_WIN" \
   -scriptPath "$SCRIPTS_WIN" \
-  -postScript FjmHeadlessCheck.java \
-  -deleteProject 2>&1 | grep -E "FJCHK|Using Loader|Using Language|ERROR|Exception" || true
+  -postScript "$SCRIPT" \
+  -deleteProject 2>&1 | grep -E "FJCHK|FJANALYZE|Using Loader|Using Language|ERROR|Exception" || true
