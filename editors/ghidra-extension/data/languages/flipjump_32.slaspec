@@ -1,0 +1,14 @@
+# FlipJump, word size w=32. Instruction = 2w = 64 bits = 8 bytes. See flipjump.sinc for semantics.
+define endian=little;
+define alignment=8;
+
+define space ram      type=ram_space      size=4  default;
+define space register type=register_space size=4;
+
+define register offset=0 size=4 [ PC ];
+
+define token flipword (32) flipval=(0,31);
+define token jumpword (32) jumpval=(0,31);
+
+@define WS "4"   # word size in bytes (w/8)
+@include "flipjump.sinc"

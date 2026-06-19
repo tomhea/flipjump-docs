@@ -1,0 +1,24 @@
+# Shared FlipJump instruction semantics, included by each flipjump_<w>.slaspec.
+#
+# FlipJump has exactly one instruction, "a ; b": flip (invert) the bit at bit-address a, then
+# jump to bit-address b. Memory is bit-addressed, but Ghidra is byte-addressed, so:
+#   - flip: read the byte at (a >> 3), XOR bit (a & 7), write the byte back.
+#   - jump: branch to the BYTE address (b >> 3), never the raw bit-address.
+#
+# Both operands are whole memory words (w bits). The per-variant .slaspec defines the `flipword`
+# and `jumpword` tokens (each w bits), the ram space (w/8 bytes), and `@define WS` = w/8, the byte
+# width used to size the locals below. Apart from WS, this file is identical for every word size.
+
+:FJ flipval, jumpval is flipval ; jumpval {
+    # --- flip the bit at bit-address flipval ---
+    local foff:$(WS) = flipval >> 3;      # byte address of the target byte
+    local sh:$(WS)   = flipval & 7;       # bit index within that byte (0..7)
+    local mask:1 = 1;
+    mask = mask << sh:1;
+    local cur:1 = *[ram]:1 foff;
+    *[ram]:1 foff = cur ^ mask;
+
+    # --- jump to bit-address jumpval ---
+    local jaddr:$(WS) = jumpval >> 3;     # byte address of the jump target
+    goto [jaddr];
+}

@@ -1,0 +1,15 @@
+# FlipJump, word size w=64. Instruction = 2w = 128 bits = 16 bytes. See flipjump.sinc for semantics.
+# (dw = 128 bits exceeds SLEIGH's 64-bit token cap, so the two operands use two 64-bit tokens.)
+define endian=little;
+define alignment=16;
+
+define space ram      type=ram_space      size=8  default;
+define space register type=register_space size=8;
+
+define register offset=0 size=8 [ PC ];
+
+define token flipword (64) flipval=(0,63);
+define token jumpword (64) jumpval=(0,63);
+
+@define WS "8"   # word size in bytes (w/8)
+@include "flipjump.sinc"

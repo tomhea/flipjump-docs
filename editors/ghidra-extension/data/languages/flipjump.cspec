@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<!-- See Relax specification: Ghidra/Framework/SoftwareModeling/data/languages/compiler_spec.rxg -->
+
+<!-- FlipJump has no registers, stack, or calling conventions (it is a one-instruction machine).
+     This is the minimal compiler spec Ghidra requires: a global ram range and a trivial default
+     prototype. -->
+<compiler_spec>
+  <global>
+    <range space="ram"/>
+  </global>
+  <default_proto>
+    <prototype name="default" extrapop="0" stackshift="0">
+      <input/>
+      <output/>
+    </prototype>
+  </default_proto>
+</compiler_spec>
