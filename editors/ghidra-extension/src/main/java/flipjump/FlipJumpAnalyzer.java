@@ -97,7 +97,7 @@ public class FlipJumpAnalyzer extends AbstractAnalyzer {
 		int opBytes = 2 * wordBytes;
 		long dw = 2L * w;
 		long wordMask = (w == 64) ? -1L : (1L << w) - 1L;
-		long dataMask = ~(0xffL * dw) & wordMask;
+		long dataMask = ~(0xfL * dw) & wordMask; // data jump = k*dw for k in 0..0xf (inclusive)
 		int dbit = w + Integer.numberOfTrailingZeros(w) + 1; // w + ceil(log2(2w))
 
 		Memory mem = program.getMemory();
@@ -160,13 +160,15 @@ public class FlipJumpAnalyzer extends AbstractAnalyzer {
 			switch (op.kind) {
 				case DATA:
 					setComment(listing, at, "FlipJump: data");
-					// Label real data (above the 16*dw reserved/low region) by its bit-address.
+					// Label real data (above the 16*dw reserved/low region). The suffix is the
+					// BYTE address (the same address Ghidra uses for LAB_/the address column), so
+					// data_<addr> and LAB_<addr> name the same location.
 					if (op.byteAddr * 8L > 16L * dw) {
-						createLabel(symbols, at, "data_" + Long.toHexString(op.byteAddr * 8L));
+						createLabel(symbols, at, "data_" + at.toString());
 					}
 					break;
 				case VARIABLE:
-					createLabel(symbols, at, "var_" + Long.toHexString(op.byteAddr * 8L));
+					createLabel(symbols, at, "var_" + at.toString());
 					setComment(listing, at, "FlipJump: variable");
 					break;
 				case INPUT:
@@ -184,7 +186,7 @@ public class FlipJumpAnalyzer extends AbstractAnalyzer {
 	// ------------------------------------------------------------- classification
 
 	private static Kind classify(long flip, long jump, long prevFlip, int w, long dw, long dataMask) {
-		// Data: flip == 0 and jump only has bits within the 0xff*dw field.
+		// Data: flip == 0 and jump is k*dw for k in 0..0xf (its bits stay within the 0xf*dw field).
 		if (flip == 0 && (jump & dataMask) == 0) {
 			return Kind.DATA;
 		}
