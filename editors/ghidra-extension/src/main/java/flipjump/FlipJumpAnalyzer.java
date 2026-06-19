@@ -8,6 +8,8 @@ import ghidra.app.cmd.disassemble.DisassembleCommand;
 import ghidra.app.services.AbstractAnalyzer;
 import ghidra.app.services.AnalyzerType;
 import ghidra.app.util.importer.MessageLog;
+import ghidra.program.model.data.AbstractIntegerDataType;
+import ghidra.program.model.data.DataType;
 import ghidra.program.model.address.Address;
 import ghidra.program.model.address.AddressSetView;
 import ghidra.program.model.address.AddressSpace;
@@ -145,13 +147,16 @@ public class FlipJumpAnalyzer extends AbstractAnalyzer {
 			Address at = ram.getAddress(op.byteAddr);
 			switch (op.kind) {
 				case DATA:
+					makeWordPair(program, listing, at, opBytes);
 					setComment(listing, at, "FlipJump: data");
 					break;
 				case VARIABLE:
+					makeWordPair(program, listing, at, opBytes);
 					createLabel(symbols, ram.getAddress(op.byteAddr), "var_" + Long.toHexString(op.byteAddr));
 					setComment(listing, at, "FlipJump: variable");
 					break;
 				case INPUT:
+					makeWordPair(program, listing, at, opBytes);
 					setComment(listing, at, "FlipJump: input jump");
 					break;
 				case INSTRUCTION:
@@ -198,9 +203,13 @@ public class FlipJumpAnalyzer extends AbstractAnalyzer {
 		Address flipTarget = ram.getAddress(flipByte);
 		Address jumpTarget = ram.getAddress(jumpByte);
 
-		// WRITE reference to the flipped byte (operand 0); COMPUTED_JUMP to the jump target (operand 1).
-		refs.addMemoryReference(at, flipTarget, RefType.WRITE, SourceType.ANALYSIS, 0);
-		refs.addMemoryReference(at, jumpTarget, RefType.COMPUTED_JUMP, SourceType.ANALYSIS, 1);
+		// WRITE reference to the flipped byte (the flip is rendered as the mnemonic). The
+		// COMPUTED_JUMP reference to the jump target (operand 0) is omitted when the jump simply
+		// falls through to the next op (that op renders with the jump hidden — see the jnext bit).
+		refs.addMemoryReference(at, flipTarget, RefType.WRITE, SourceType.ANALYSIS, CodeUnit.MNEMONIC);
+		if (jumpByte != op.byteAddr + opBytes) {
+			refs.addMemoryReference(at, jumpTarget, RefType.COMPUTED_JUMP, SourceType.ANALYSIS, 0);
+		}
 
 		// Self-loop: jump target byte == this op's byte address.
 		if (jumpByte == op.byteAddr) {
@@ -217,8 +226,8 @@ public class FlipJumpAnalyzer extends AbstractAnalyzer {
 			}
 		}
 
-		// IO operand annotations: any operand address in [dw, 2dw).
-		annotateIo(listing, at, "flip", op.flip, dw);
+		// IO operand annotation for the jump side. (Flip-to-IO is shown directly in the opcode as
+		// IO / IO+1 by the SLEIGH spec, so it needs no comment.)
 		annotateIo(listing, at, "jump", op.jump, dw);
 
 		// dbit annotation: a flip offset of dbit+x (x in 0..7) from a preceding label.
@@ -287,6 +296,19 @@ public class FlipJumpAnalyzer extends AbstractAnalyzer {
 			symbols.createLabel(at, name, SourceType.ANALYSIS);
 		} catch (InvalidInputException e) {
 			// ignore — a bad/duplicate name is not fatal to analysis
+		}
+	}
+
+	/** Render a non-instruction op slot as a single dw-bit (one-op) unsigned data item, so the
+	 *  whole memory is laid out in dw-bit units like the instructions are (not loose bytes). */
+	private static void makeWordPair(Program program, Listing listing, Address at, int opBytes) {
+		try {
+			listing.clearCodeUnits(at, at.add(opBytes - 1), false);
+			DataType dt = AbstractIntegerDataType.getUnsignedDataType(opBytes,
+					program.getDataTypeManager());
+			listing.createData(at, dt);
+		} catch (Exception e) {
+			// ignore — markup is best-effort and must not abort analysis
 		}
 	}
 

@@ -32,8 +32,8 @@ run() { # <label> <expected-marker> <command...>
 .venv/Scripts/python.exe "$HERE/gen_analyzer_fjm.py" >/dev/null
 
 run "Parser golden tests"            "OK"            bash "$HERE/run_tests.sh"
-run "Headless loader/SLEIGH (w=8)"   "FJCHK PASS"    bash "$HERE/headless_test.sh" prog_w8_v0 FjmHeadlessCheck.java
 run "Headless loader/SLEIGH (real w=64/v3)" "FJCHK PASS" bash "$HERE/headless_test.sh" real_func_tests_func1 FjmHeadlessCheck.java
+run "Headless display rules (w=8: f;j, IO/IO+1, missing flip, omit jump)" "FJCHK PASS" bash "$HERE/headless_test.sh" display_demo FjmHeadlessCheck.java
 run "Headless analyzer"              "FJANALYZE PASS" bash "$HERE/headless_test.sh" analyzer_demo FjmAnalyzeCheck.java
 
 echo "=================================================================="

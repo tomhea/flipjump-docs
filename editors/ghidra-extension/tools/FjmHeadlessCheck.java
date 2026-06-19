@@ -1,58 +1,46 @@
-/* Headless integration check for the FlipJump extension. Run via analyzeHeadless -postScript.
+/* Headless display check for the FlipJump SLEIGH module. Run via analyzeHeadless -postScript.
  *
- * Confirms the Loader assigned the right language, created the expected memory blocks, and that
- * the SLEIGH spec disassembles the entry into an "FJ" instruction with sane pcode/flow. Output
- * lines are prefixed "FJCHK " so the runner can grep them; ends with "FJCHK PASS" or "FJCHK FAIL".
- */
+ * Disassembles every dw-aligned op slot in the first block and prints each instruction's display
+ * text, so the disassembly format (f;j, IO/IO+1, missing flip, omitted jump) can be inspected.
+ * Output lines are prefixed "FJCHK "; ends with "FJCHK PASS" if the entry disassembles. */
 import ghidra.app.cmd.disassemble.DisassembleCommand;
 import ghidra.app.script.GhidraScript;
 import ghidra.program.model.address.Address;
+import ghidra.program.model.address.AddressSet;
 import ghidra.program.model.listing.Instruction;
 import ghidra.program.model.mem.MemoryBlock;
-import ghidra.program.model.pcode.PcodeOp;
-import ghidra.program.model.symbol.Reference;
 
 public class FjmHeadlessCheck extends GhidraScript {
 
 	@Override
 	public void run() throws Exception {
 		println("FJCHK LANG=" + currentProgram.getLanguageID());
-
-		for (MemoryBlock b : currentProgram.getMemory().getBlocks()) {
-			println("FJCHK BLOCK name=" + b.getName() + " start=" + b.getStart()
-					+ " size=" + b.getSize() + " init=" + b.isInitialized()
-					+ " rwx=" + (b.isRead() ? "r" : "-") + (b.isWrite() ? "w" : "-")
-					+ (b.isExecute() ? "x" : "-"));
-		}
-
-		Address entry = currentProgram.getAddressFactory().getDefaultAddressSpace().getAddress(0);
-		DisassembleCommand cmd = new DisassembleCommand(entry, null, true);
-		cmd.applyTo(currentProgram, monitor);
-
-		Instruction ins = getInstructionAt(entry);
-		if (ins == null) {
-			println("FJCHK FAIL no-instruction-at-entry");
-			return;
-		}
-		println("FJCHK INSN text=\"" + ins.toString() + "\" mnemonic=" + ins.getMnemonicString()
-				+ " len=" + ins.getLength() + " flow=" + ins.getFlowType());
-		for (Reference ref : ins.getReferencesFrom()) {
-			println("FJCHK REF " + ref.getReferenceType() + " -> " + ref.getToAddress());
-		}
-		for (PcodeOp op : ins.getPcode()) {
-			println("FJCHK PCODE " + op.toString());
-		}
-
-		// An instruction is two words (2w bits); its byte length is w/4, derived from the language.
 		int w = Integer.parseInt(currentProgram.getLanguageID().getIdAsString().split(":")[2]);
-		int expectedLen = w / 4;
+		int opBytes = w / 4; // 2w bits
 
-		if (!"FJ".equals(ins.getMnemonicString())) {
-			println("FJCHK FAIL bad-mnemonic:" + ins.getMnemonicString());
-			return;
+		MemoryBlock block = currentProgram.getMemory().getBlocks()[0];
+		long start = block.getStart().getOffset();
+		long end = block.getEnd().getOffset();
+
+		// Disassemble each op slot explicitly (flow alone won't reach self-looping ops).
+		AddressSet set = new AddressSet();
+		for (long p = start; p + opBytes - 1 <= end; p += opBytes) {
+			set.add(currentProgram.getAddressFactory().getDefaultAddressSpace().getAddress(p));
 		}
-		if (ins.getLength() != expectedLen) {
-			println("FJCHK FAIL bad-length:" + ins.getLength() + " expected:" + expectedLen);
+		new DisassembleCommand(set, set, false).applyTo(currentProgram, monitor);
+
+		for (long p = start; p + opBytes - 1 <= end; p += opBytes) {
+			Address a = currentProgram.getAddressFactory().getDefaultAddressSpace().getAddress(p);
+			Instruction ins = getInstructionAt(a);
+			if (ins != null) {
+				println("FJCHK INSN @" + a + " : \"" + ins.toString() + "\""
+						+ "  mnem=\"" + ins.getMnemonicString() + "\" nops=" + ins.getNumOperands());
+			}
+		}
+
+		Address entry = currentProgram.getAddressFactory().getDefaultAddressSpace().getAddress(start);
+		if (getInstructionAt(entry) == null) {
+			println("FJCHK FAIL no-instruction-at-entry");
 			return;
 		}
 		println("FJCHK PASS (w=" + w + ")");

@@ -3,6 +3,7 @@ package flipjump;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -16,7 +17,10 @@ import ghidra.program.model.address.Address;
 import ghidra.program.model.address.AddressOverflowException;
 import ghidra.program.model.address.AddressSpace;
 import ghidra.program.model.lang.LanguageCompilerSpecPair;
+import ghidra.program.model.lang.Register;
+import ghidra.program.model.listing.ContextChangeException;
 import ghidra.program.model.listing.Program;
+import ghidra.program.model.listing.ProgramContext;
 import ghidra.util.exception.CancelledException;
 
 /**
@@ -68,7 +72,10 @@ public class FlipJumpLoader extends AbstractProgramWrapperLoader {
 		}
 
 		int wordBytes = fjm.getWordBytes();
+		int opBytes = 2 * wordBytes;
 		AddressSpace ram = program.getAddressFactory().getDefaultAddressSpace();
+		ProgramContext programContext = program.getProgramContext();
+		Register jnext = programContext.getRegister("jnext");
 
 		int index = 0;
 		for (FjmFile.Segment seg : fjm.getSegments()) {
@@ -97,6 +104,23 @@ public class FlipJumpLoader extends AbstractProgramWrapperLoader {
 				MemoryBlockUtils.createUninitializedBlock(program, false, base + "_bss", tailStart,
 						tailWords * wordBytes, "FlipJump zero-fill tail", LOADER_NAME,
 						true, true, true, settings.log());
+			}
+
+			// Set the jnext context bit on each op whose jump targets the immediately-following op,
+			// so the SLEIGH spec renders it with the jump omitted ("flip ;").
+			if (jnext != null) {
+				for (int k = 0; k + 1 < seg.dataWords.length; k += 2) {
+					long opByte = (seg.segmentStart + k) * wordBytes;
+					long jumpByte = seg.dataWords[k + 1] >>> 3;
+					if (jumpByte == opByte + opBytes) {
+						Address opAddr = ram.getAddress(opByte);
+						try {
+							programContext.setValue(jnext, opAddr, opAddr, BigInteger.ONE);
+						} catch (ContextChangeException e) {
+							settings.log().appendException(e);
+						}
+					}
+				}
 			}
 		}
 		// Execution starts at bit-address 0 (byte 0); the entry symbol is declared in the pspec.

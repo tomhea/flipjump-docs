@@ -7,8 +7,19 @@ define space register type=register_space size=2;
 
 define register offset=0 size=2 [ PC ];
 
+# Context: jnext is set by the loader when the jump targets the next op (req: omit jump display).
+define register offset=16 size=4 contextreg;
+define context contextreg
+    jnext = (0,0)
+;
+
 define token flipword (16) flipval=(0,15);
 define token jumpword (16) jumpval=(0,15);
 
-@define WS "2"   # word size in bytes (w/8)
+@define WS "2"    # word size in bytes (w/8)
+@define DW "32"   # dw = 2w (bit-address of the IO output-0 bit)
+@define DW1 "33"  # dw+1 (bit-address of the IO output-1 bit)
+@define P_ZERO "flipval=0"
+@define P_IO0  "flipval=32"
+@define P_IO1  "flipval=33"
 @include "flipjump.sinc"

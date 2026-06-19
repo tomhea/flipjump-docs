@@ -11,6 +11,7 @@ EXT="$(dirname "$HERE")"
 bash "$HERE/build_sleigh.sh"
 
 cd "$EXT"
+rm -f dist/*.zip   # avoid stale zips so consumers can glob a single dist/*.zip
 ./gradlew --offline --console=plain "${@:-buildExtension}"
 echo
 echo "== dist =="

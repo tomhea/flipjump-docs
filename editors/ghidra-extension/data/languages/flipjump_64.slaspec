@@ -8,8 +8,21 @@ define space register type=register_space size=8;
 
 define register offset=0 size=8 [ PC ];
 
-define token flipword (64) flipval=(0,63);
+# Context: jnext is set by the loader when the jump targets the next op (req: omit jump display).
+define register offset=16 size=4 contextreg;
+define context contextreg
+    jnext = (0,0)
+;
+
+# flo/fhi are 32-bit halves of flipval: SLEIGH can't put an equality constraint on a full 64-bit
+# field, so the special-value patterns below match the low half (and assert the high half is 0).
+define token flipword (64) flipval=(0,63) flo=(0,31) fhi=(32,63);
 define token jumpword (64) jumpval=(0,63);
 
-@define WS "8"   # word size in bytes (w/8)
+@define WS "8"     # word size in bytes (w/8)
+@define DW "128"   # dw = 2w (bit-address of the IO output-0 bit)
+@define DW1 "129"  # dw+1 (bit-address of the IO output-1 bit)
+@define P_ZERO "flo=0 & fhi=0"
+@define P_IO0  "flo=128 & fhi=0"
+@define P_IO1  "flo=129 & fhi=0"
 @include "flipjump.sinc"

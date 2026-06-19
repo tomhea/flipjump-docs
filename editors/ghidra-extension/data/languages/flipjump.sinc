@@ -1,24 +1,51 @@
-# Shared FlipJump instruction semantics, included by each flipjump_<w>.slaspec.
+# Shared FlipJump instruction semantics + display, included by each flipjump_<w>.slaspec.
 #
-# FlipJump has exactly one instruction, "a ; b": flip (invert) the bit at bit-address a, then
-# jump to bit-address b. Memory is bit-addressed, but Ghidra is byte-addressed, so:
-#   - flip: read the byte at (a >> 3), XOR bit (a & 7), write the byte back.
-#   - jump: branch to the BYTE address (b >> 3), never the raw bit-address.
+# FlipJump has one instruction, "flip ; jump": flip (invert) the bit at bit-address `flip`, then
+# jump to bit-address `jump`. Memory is bit-addressed but Ghidra is byte-addressed, so flip XORs
+# the bit at (a>>3, a&7) and jump branches to byte (b>>3).
 #
-# Both operands are whole memory words (w bits). The per-variant .slaspec defines the `flipword`
-# and `jumpword` tokens (each w bits), the ram space (w/8 bytes), and `@define WS` = w/8, the byte
-# width used to size the locals below. Apart from WS, this file is identical for every word size.
+# Operands are whole memory words (w bits). The per-variant .slaspec defines the `flipword` and
+# `jumpword` tokens, the ram space (w/8 bytes), and `@define WS`=w/8, `@define DW`=2w (the IO
+# output-0 bit), `@define DW1`=2w+1 (the IO output-1 bit). Apart from those, this file is identical
+# for every word size.
+#
+# Display rules:
+#   default          ->  <flip> ; <jump>
+#   flip == 0        ->          ; <jump>     (no-op flip; shown as "missing", per spec)
+#   flip == dw       ->  IO      ; <jump>     (IO output of 0)
+#   flip == dw+1     ->  IO+1    ; <jump>     (IO output of 1)
 
-:FJ flipval, jumpval is flipval ; jumpval {
-    # --- flip the bit at bit-address flipval ---
-    local foff:$(WS) = flipval >> 3;      # byte address of the target byte
-    local sh:$(WS)   = flipval & 7;       # bit index within that byte (0..7)
+# ---- flip operand: display + exported bit-address value ----
+# The special-value patterns come from the per-variant .slaspec ($(P_ZERO)/$(P_IO0)/$(P_IO1))
+# because a full 64-bit token field cannot carry an equality constraint (w=64 matches on 32-bit
+# sub-fields instead).
+fdisp:        is $(P_ZERO) { local v:$(WS) = 0;        export v; }
+fdisp: "IO"   is $(P_IO0)  { local v:$(WS) = $(DW);    export v; }
+fdisp: "IO+1" is $(P_IO1)  { local v:$(WS) = $(DW1);   export v; }
+fdisp: flipval is flipval  { local v:$(WS) = flipval;  export v; }
+
+# ---- jump operand: display + exported bit-address value ----
+jdisp: jumpval is jumpval       { local v:$(WS) = jumpval; export v; }
+
+# flip the bit at bit-address `addr` (shared by both constructors below).
+macro flipbit(addr) {
+    local foff:$(WS) = addr >> 3;
+    local sh:$(WS)   = addr & 7;
     local mask:1 = 1;
     mask = mask << sh:1;
     local cur:1 = *[ram]:1 foff;
     *[ram]:1 foff = cur ^ mask;
+}
 
-    # --- jump to bit-address jumpval ---
-    local jaddr:$(WS) = jumpval >> 3;     # byte address of the jump target
+# The `jnext` context bit (set by the loader when this op's jump targets the very next op) selects
+# whether the jump operand is shown. jnext=0 -> "flip ; jump"; jnext=1 -> "flip ;" (jump omitted).
+:""^fdisp ";" jdisp is jnext=0 & fdisp ; jdisp {
+    flipbit(fdisp);
+    local jaddr:$(WS) = jdisp >> 3;
+    goto [jaddr];
+}
+:""^fdisp ";" is jnext=1 & fdisp ; jdisp {
+    flipbit(fdisp);
+    local jaddr:$(WS) = jdisp >> 3;
     goto [jaddr];
 }

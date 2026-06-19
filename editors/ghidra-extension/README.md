@@ -9,7 +9,8 @@ bit-address `a`, then jumps to bit-address `b`.
   word-addressable memory into Ghidra's byte-addressable blocks.
 - **Processor** (`flipjump` SLEIGH module) — models the single `flip ; jump` instruction with
   strict bit-to-byte P-Code, in four word-size variants (`flipjump:LE:{8,16,32,64}:default`).
-- **Analyzer** (`FlipJumpAnalyzer`) — code/data/variable/input classification, `flip`/`jump`
+- **Analyzer** (`FlipJumpAnalyzer`) — code/data/variable/input classification (non-code slots are
+  laid out as single `dw`-bit data units so the whole image reads in op-sized cells), `flip`/`jump`
   Xrefs, IO and `dbit` labelling, and self-loop / self-modifying-op bookmarks.
 
 Built and tested against **Ghidra 12.1** with **JDK 21**.
@@ -31,6 +32,23 @@ little-endian byte layout where bit-address `a` lives at byte `a>>3`, bit `a&7`:
 
 - **flip**: `b = *[ram]:1 (a>>3); *[ram]:1 (a>>3) = b ^ (1 << (a&7))`
 - **jump**: `goto [ram](b>>3)` — always the *byte* address, never the raw bit-address.
+
+### Disassembly display
+
+An op `a;b` is shown as `a ; b` (no `FJ` mnemonic), with these special cases derived from the
+FlipJump conventions:
+
+| Case | Shown as | Why |
+|------|----------|-----|
+| `flip == 0` | `; b` | flip of bit 0 is a no-op; the flip is "missing" |
+| `flip == 2w` | `IO ; b` | flipping bit `2w` outputs `0` |
+| `flip == 2w+1` | `IO+1 ; b` | flipping bit `2w+1` outputs `1` |
+| `jump` targets the next op | `a ;` | sequential fall-through; the jump is omitted |
+
+`IO` vs `IO+1` are distinct because they select which bit is output — they live in the same *byte*,
+so this distinction is in the SLEIGH operand (bit-granular), not a byte-granular reference. The
+"omit jump on fall-through" case can't be a token pattern (it depends on the op's own address), so
+the loader sets a `jnext` context bit on those ops and the SLEIGH spec has a matching constructor.
 
 The four language variants exist because `w` is fixed per file (in the header) but a `.slaspec` is
 static; the Loader picks `flipjump:LE:<w>:default` from the header's `word_size`. For `w=64`,

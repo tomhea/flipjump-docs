@@ -34,6 +34,23 @@ WORDS = [
 ]
 
 
+# A second w=8 program focused on the disassembly DISPLAY rules (req 1/3/4/5):
+#   op0 @byte0 : flip=0x10(16=dw)   jump=0x06          -> "IO ; 0x6"      (#3 IO output 0)
+#   op1 @byte2 : flip=0x11(17=dw+1) jump=0x08          -> "IO+1 ; 0x8"    (#3 IO output 1)
+#   op2 @byte4 : flip=0x00          jump=0x0a          -> "; 0xa"         (#4 missing flip)
+#   op3 @byte6 : flip=0x20          jump=0x40(->byte8) -> "0x20 ;"        (#5 jump to next op)
+#   op4 @byte8 : flip=0x09          jump=0x12          -> "0x9 ; 0x12"    (default)
+#   op5 @byte10: flip=0x07          jump=0x16          -> "0x7 ; 0x16"    (default)
+WORDS_DISPLAY = [
+    0x10, 0x06,
+    0x11, 0x08,
+    0x00, 0x0A,
+    0x20, 0x40,
+    0x09, 0x12,
+    0x07, 0x16,
+]
+
+
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     path = OUT / "analyzer_demo.fjm"
@@ -41,6 +58,12 @@ def main() -> None:
     w.add_simple_segment_with_data(0, WORDS)
     w.write_to_file()
     print(f"wrote {path} ({len(WORDS)} words)")
+
+    path2 = OUT / "display_demo.fjm"
+    w2 = Writer(path2, 8, FJMVersion.BaseVersion)
+    w2.add_simple_segment_with_data(0, WORDS_DISPLAY)
+    w2.write_to_file()
+    print(f"wrote {path2} ({len(WORDS_DISPLAY)} words)")
 
 
 if __name__ == "__main__":
