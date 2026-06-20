@@ -42,7 +42,7 @@ public class FjmEquateCheck extends GhidraScript {
 				if (rep.contains("dbit")) {
 					sawDbit = true;
 				}
-				if (rep.matches(".*\\w+ \\+ \\d+")) {
+				if (rep.contains("*dw")) { // the navigable "k*dw + ..." base form
 					sawLabelOffset = true;
 				}
 			}

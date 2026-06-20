@@ -16,13 +16,15 @@ define context contextreg
 
 # flo/fhi are 32-bit halves of flipval: SLEIGH can't put an equality constraint on a full 64-bit
 # field, so the special-value patterns below match the low half (and assert the high half is 0).
-define token flipword (64) flipval=(0,63) flo=(0,31) fhi=(32,63);
+define token flipword (64) flipval=(0,63) flo=(0,31) fhi=(32,63) foff=(0,6) fk=(7,63);
 define token jumpword (64) jumpval=(0,63) jlow=(0,6) jmul=(7,63);
 
 @define WS "8"     # word size in bytes (w/8)
 @define DW "128"   # dw = 2w (bit-address of the IO output-0 bit)
 @define DW1 "129"  # dw+1 (bit-address of the IO output-1 bit)
 @define LOG2DW "7"  # log2(dw)
+@define DBIT "71"      # dbit = w + log2(dw)
+@define DBITMAX "78"   # last dbit+x offset that fits in a word
 @define P_ZERO "flo=0 & fhi=0"
 @define P_IO0  "flo=128 & fhi=0"
 @define P_IO1  "flo=129 & fhi=0"

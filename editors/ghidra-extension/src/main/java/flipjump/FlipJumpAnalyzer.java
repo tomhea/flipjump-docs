@@ -17,8 +17,6 @@ import ghidra.program.model.listing.Program;
 import ghidra.program.model.mem.Memory;
 import ghidra.program.model.mem.MemoryAccessException;
 import ghidra.program.model.mem.MemoryBlock;
-import ghidra.program.model.symbol.Equate;
-import ghidra.program.model.symbol.EquateTable;
 import ghidra.program.model.symbol.RefType;
 import ghidra.program.model.symbol.Reference;
 import ghidra.program.model.symbol.ReferenceManager;
@@ -217,39 +215,16 @@ public class FlipJumpAnalyzer extends AbstractAnalyzer {
 		long jumpByte = op.jump >> 3;
 		Address jumpTarget = ram.getAddress(jumpByte);
 
-		// Flip operand (operand 0): hybrid display + xref.
-		//  - When the flip lands in a labelled variable/op, render "label + offset" (or
-		//    "label + dbit + x") via an equate, and point the WRITE xref at that base label so the
-		//    base's XREF list lists the access. (Equates can't navigate and references are
-		//    byte-granular, so the xref is the way to reach the base from here.)
-		//  - Otherwise point the WRITE xref at the flipped byte itself.
-		// The WRITE reference is kept NON-primary so it never overrides the operand's equate text.
-		if (op.flip != 0) {
+		// Flip operand (operand 0). The SLEIGH spec renders it as "<k>*dw + dbit + x" (a computed,
+		// clickable form like the jump). Add a PRIMARY WRITE reference to the base op (the flipped
+		// word's dw-aligned start) so Ghidra appends "=>LAB_<base>" and clicking navigates there
+		// (auto-creating the label if needed). Skip the no-op flip (0) and the IO output bits
+		// (dw, dw+1), which the spec renders as ";" / "IO" / "IO+1".
+		if (op.flip != 0 && op.flip != dw && op.flip != dw + 1) {
 			long base = (op.flip / dw) * dw;
-			long offset = op.flip - base;
 			Address baseAddr = ram.getAddress(base >> 3);
-			Symbol baseSym = symbols.getPrimarySymbol(baseAddr);
-			boolean io = (op.flip == dw || op.flip == dw + 1);
-
-			Address writeTarget = (baseSym != null) ? baseAddr : ram.getAddress(flipByte);
-			Reference wref = refs.addMemoryReference(at, writeTarget, RefType.WRITE, SourceType.ANALYSIS, 0);
-			refs.setPrimary(wref, false);
-
-			if (baseSym != null && !io) {
-				String text = (offset >= dbit && offset < dbit + 8)
-						? baseSym.getName() + " + dbit + " + (offset - dbit)
-						: baseSym.getName() + " + " + offset;
-				try {
-					EquateTable et = program.getEquateTable();
-					Equate eq = et.getEquate(text);
-					if (eq == null) {
-						eq = et.createEquate(text, op.flip);
-					}
-					eq.addReference(at, 0);
-				} catch (Exception e) {
-					// best-effort
-				}
-			}
+			Reference wref = refs.addMemoryReference(at, baseAddr, RefType.WRITE, SourceType.ANALYSIS, 0);
+			refs.setPrimary(wref, true);
 		}
 
 		// COMPUTED_JUMP to the jump target (operand 1), omitted on fall-through to the next op.

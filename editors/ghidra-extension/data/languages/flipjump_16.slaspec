@@ -13,13 +13,15 @@ define context contextreg
     jnext = (0,0)
 ;
 
-define token flipword (16) flipval=(0,15);
+define token flipword (16) flipval=(0,15) foff=(0,4) fk=(5,15);
 define token jumpword (16) jumpval=(0,15) jlow=(0,4) jmul=(5,15);
 
 @define WS "2"    # word size in bytes (w/8)
 @define DW "32"   # dw = 2w (bit-address of the IO output-0 bit)
 @define DW1 "33"  # dw+1 (bit-address of the IO output-1 bit)
 @define LOG2DW "5"  # log2(dw)
+@define DBIT "21"      # dbit = w + log2(dw)
+@define DBITMAX "28"   # last dbit+x offset that fits in a word
 @define P_ZERO "flipval=0"
 @define P_IO0  "flipval=32"
 @define P_IO1  "flipval=33"

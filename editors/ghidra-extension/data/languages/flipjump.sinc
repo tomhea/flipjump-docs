@@ -19,12 +19,20 @@
 # The special-value patterns come from the per-variant .slaspec ($(P_ZERO)/$(P_IO0)/$(P_IO1))
 # because a full 64-bit token field cannot carry an equality constraint (w=64 matches on 32-bit
 # sub-fields instead).
-fdisp:        is $(P_ZERO) { local v:$(WS) = 0;        export v; }
-fdisp: "IO"   is $(P_IO0)  { local v:$(WS) = $(DW);    export v; }
-fdisp: "IO+1" is $(P_IO1)  { local v:$(WS) = $(DW1);   export v; }
-# Default: export the flip as a constant scalar (not a dynamic temp) so the analyzer's equates,
-# which render "label + offset" / "label + dbit + x", actually bind to the operand.
-fdisp: flipval is flipval  { export *[const]:$(WS) flipval; }
+# Offset-within-op display (foff = flip mod dw): nothing for 0, "dbit + x" inside the dbit window
+# (x = foff-dbit), otherwise "+ 0xNN". (drel just prints the computed x.)
+drel: rel       is foff                [ rel = foff - $(DBIT); ]                     { }
+foffpart: ""                is foff=0                                               { }
+foffpart: " + dbit + "^drel is foff >= $(DBIT) & foff <= $(DBITMAX) & drel          { }
+foffpart: " + "^foff        is foff                                                 { }
+
+# Flip operand (operand 0). DYNAMIC (exports a temp, like the jump operand) so a primary WRITE
+# reference renders as "<text>=>LAB_<base>" (clickable) instead of replacing the text. The general
+# form is "<k>*dw + dbit + x" (k = op index of the flipped word), mirroring the jump's "k*dw".
+fdisp:        is $(P_ZERO) { local v:$(WS) = 0;       export v; }
+fdisp: "IO"   is $(P_IO0)  { local v:$(WS) = $(DW);   export v; }
+fdisp: "IO+1" is $(P_IO1)  { local v:$(WS) = $(DW1);  export v; }
+fdisp: fk^"*dw"^foffpart is flipval & fk & foffpart { local v:$(WS) = flipval; export v; }
 
 # ---- jump operand: display + exported bit-address value ----
 # Op-aligned jump targets (a multiple of dw) are shown as "<k>*dw" (k = op index); otherwise the
@@ -34,12 +42,12 @@ jdisp: jumpval    is jumpval       { local v:$(WS) = jumpval;          export v;
 
 # flip the bit at bit-address `addr` (shared by both constructors below).
 macro flipbit(addr) {
-    local foff:$(WS) = addr >> 3;
+    local fbyte:$(WS) = addr >> 3;
     local sh:$(WS)   = addr & 7;
     local mask:1 = 1;
     mask = mask << sh:1;
-    local cur:1 = *[ram]:1 foff;
-    *[ram]:1 foff = cur ^ mask;
+    local cur:1 = *[ram]:1 fbyte;
+    *[ram]:1 fbyte = cur ^ mask;
 }
 
 # Empty mnemonic, so flip is operand 0 (a scalar the analyzer can attach equates to) and jump is
