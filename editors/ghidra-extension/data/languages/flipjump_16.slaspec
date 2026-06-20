@@ -21,7 +21,7 @@ define token jumpword (16) jumpval=(0,15) jlow=(0,4) jmul=(5,15);
 @define DW1 "33"  # dw+1 (bit-address of the IO output-1 bit)
 @define LOG2DW "5"  # log2(dw)
 @define DBIT "21"      # dbit = w + log2(dw)
-@define DBITMAX "28"   # last dbit+x offset that fits in a word
+@define DBITMAX "31"   # last dbit+x offset that fits in a word
 @define P_ZERO "flipval=0"
 @define P_IO0  "flipval=32"
 @define P_IO1  "flipval=33"

@@ -155,24 +155,27 @@ public class FlipJumpAnalyzer extends AbstractAnalyzer {
 				}
 				new DisassembleCommand(at, null, false).applyTo(program, monitor);
 			}
+			// Label every op with its BIT-address (op.byteAddr*8), prefixed by kind, so the listing
+			// uses these instead of Ghidra's byte-address LAB_ labels. E.g. byte 0x20 -> OP_00000100.
+			String bitHex = String.format("%08x", op.byteAddr * 8L);
 			switch (op.kind) {
 				case DATA:
 					setComment(listing, at, "FlipJump: data");
-					// Label real data (above the 16*dw reserved/low region). The suffix is the
-					// BYTE address (the same address Ghidra uses for LAB_/the address column), so
-					// data_<addr> and LAB_<addr> name the same location.
+					// Label real data only (above the 16*dw reserved/low region).
 					if (op.byteAddr * 8L > 16L * dw) {
-						createLabel(symbols, at, "data_" + at.toString());
+						createLabel(symbols, at, "DATA_" + bitHex);
 					}
 					break;
 				case VARIABLE:
-					createLabel(symbols, at, "var_" + at.toString());
+					createLabel(symbols, at, "VAR_" + bitHex);
 					setComment(listing, at, "FlipJump: variable");
 					break;
 				case INPUT:
+					createLabel(symbols, at, "IN_" + bitHex);
 					setComment(listing, at, "FlipJump: input jump");
 					break;
 				case INSTRUCTION:
+					createLabel(symbols, at, "OP_" + bitHex);
 					markupInstruction(program, listing, refs, symbols, ram, op, opBytes, w, dw, dbit,
 							insnExtents, monitor);
 					break;
@@ -225,6 +228,15 @@ public class FlipJumpAnalyzer extends AbstractAnalyzer {
 			Address baseAddr = ram.getAddress(base >> 3);
 			Reference wref = refs.addMemoryReference(at, baseAddr, RefType.WRITE, SourceType.ANALYSIS, 0);
 			refs.setPrimary(wref, true);
+		}
+
+		// A flip is conceptually a WRITE. Remove any READ / READ_WRITE references the flip's
+		// read-modify-write pcode produced, so the flipped byte shows a plain "W" xref, not "RW".
+		for (Reference r : refs.getReferencesFrom(at)) {
+			RefType t = r.getReferenceType();
+			if (t == RefType.READ || t == RefType.READ_WRITE) {
+				refs.delete(r);
+			}
 		}
 
 		// COMPUTED_JUMP to the jump target (operand 1), omitted on fall-through to the next op.

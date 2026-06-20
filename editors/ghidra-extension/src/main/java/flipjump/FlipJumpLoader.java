@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 
+import ghidra.app.cmd.disassemble.DisassembleCommand;
 import ghidra.app.util.MemoryBlockUtils;
 import ghidra.app.util.bin.ByteProvider;
 import ghidra.app.util.opinion.AbstractProgramWrapperLoader;
@@ -15,6 +16,7 @@ import ghidra.app.util.opinion.Loader;
 import ghidra.app.util.opinion.LoadSpec;
 import ghidra.program.model.address.Address;
 import ghidra.program.model.address.AddressOverflowException;
+import ghidra.program.model.address.AddressSet;
 import ghidra.program.model.address.AddressSpace;
 import ghidra.program.model.lang.LanguageCompilerSpecPair;
 import ghidra.program.model.lang.Register;
@@ -33,6 +35,10 @@ import ghidra.util.exception.CancelledException;
 public class FlipJumpLoader extends AbstractProgramWrapperLoader {
 
 	private static final String LOADER_NAME = "FlipJump Memory (.fjm)";
+
+	/** A segment's zero-fill reserve is analyzed (mapped initialized + disassembled) only when it
+	 *  is at most this many ops; larger reserves are left uninitialized and unanalyzed. */
+	private static final long RESERVE_OP_LIMIT = 1000;
 
 	@Override
 	public String getName() {
@@ -77,6 +83,10 @@ public class FlipJumpLoader extends AbstractProgramWrapperLoader {
 		ProgramContext programContext = program.getProgramContext();
 		Register jnext = programContext.getRegister("jnext");
 
+		// Op-aligned addresses to disassemble at load time (so the import summary's instruction
+		// count is correct and every op is analyzed). Excludes big reserves (see below).
+		AddressSet toDisassemble = new AddressSet();
+
 		int index = 0;
 		for (FjmFile.Segment seg : fjm.getSegments()) {
 			String base = "seg" + index++;
@@ -96,18 +106,34 @@ public class FlipJumpLoader extends AbstractProgramWrapperLoader {
 				}
 			}
 
-			// Uninitialized block for the zero-fill tail (segment_length - data_length words).
-			long tailWords = seg.segmentLength - seg.dataLength;
-			if (tailWords > 0) {
+			// Reserve = the zero-fill tail (segment_length - data_length words). A small reserve is
+			// mapped as initialized zeros so it can be analyzed as ops too; a big reserve (> 1000
+			// ops) is left uninitialized and is not analyzed.
+			long reserveWords = seg.segmentLength - seg.dataLength;
+			long reserveOps = reserveWords / 2;
+			boolean reserveInitialized = reserveWords > 0 && reserveOps <= RESERVE_OP_LIMIT;
+			if (reserveWords > 0) {
 				long tailStartByte = startByte + seg.dataLength * wordBytes;
 				Address tailStart = ram.getAddress(tailStartByte);
-				MemoryBlockUtils.createUninitializedBlock(program, false, base + "_bss", tailStart,
-						tailWords * wordBytes, "FlipJump zero-fill tail", LOADER_NAME,
-						true, true, true, settings.log());
+				if (reserveInitialized) {
+					MemoryBlockUtils.createInitializedBlock(program, false, base + "_reserve",
+							tailStart, reserveWords * wordBytes, "FlipJump zero-fill reserve",
+							LOADER_NAME, true, true, true, settings.log());
+				} else {
+					MemoryBlockUtils.createUninitializedBlock(program, false, base + "_reserve",
+							tailStart, reserveWords * wordBytes, "FlipJump zero-fill reserve (large)",
+							LOADER_NAME, true, true, true, settings.log());
+				}
 			}
 
-			// Set the jnext context bit on each op whose jump targets the immediately-following op,
-			// so the SLEIGH spec renders it with the jump omitted ("flip ;").
+			// The initialized words of this segment (data + small reserve) are all ops to disassemble.
+			long initWords = seg.dataLength + (reserveInitialized ? reserveWords : 0);
+			for (long w = 0; w + 1 < initWords; w += 2) {
+				toDisassemble.add(ram.getAddress(startByte + (w / 2) * opBytes));
+			}
+
+			// Set the jnext context bit on each data op whose jump targets the immediately-following
+			// op, so the SLEIGH spec renders it with the jump omitted ("flip ;").
 			if (jnext != null) {
 				for (int k = 0; k + 1 < seg.dataWords.length; k += 2) {
 					long opByte = (seg.segmentStart + k) * wordBytes;
@@ -122,6 +148,13 @@ public class FlipJumpLoader extends AbstractProgramWrapperLoader {
 					}
 				}
 			}
+		}
+
+		// Disassemble every op now (after the jnext context is set), so the import summary reflects
+		// the op count and the analyzer only has to apply markup.
+		if (!toDisassemble.isEmpty()) {
+			DisassembleCommand cmd = new DisassembleCommand(toDisassemble, toDisassemble, false);
+			cmd.applyTo(program, settings.monitor());
 		}
 		// Execution starts at bit-address 0 (byte 0); the entry symbol is declared in the pspec.
 	}
