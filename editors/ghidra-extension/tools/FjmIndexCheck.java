@@ -1,6 +1,7 @@
-/* Headless check (new req): references INTO a merged data run must render as DATA_<run>[opIndex].
- * Runs on datarun_demo.fjm (w=16) as an analyzeHeadless -postScript. Output lines are prefixed
- * "FJIDX "; ends with "FJIDX PASS" if a jump renders "...[2]" and a flip renders "...[3]". */
+/* Headless check (new req): a flip/jump INTO a merged data run must resolve to the exact op it hit,
+ * i.e. that op's own DATA_<bit> label (not "<run>+0xNN"). Runs on datarun_demo.fjm (w=16) as an
+ * analyzeHeadless -postScript. The run is DATA_400 (4 ops); a jump targets op 2 (bit 0x440) and a
+ * flip targets op 3 (bit 0x460). Ends with "FJIDX PASS" if both resolve to DATA_440 / DATA_460. */
 import ghidra.app.script.GhidraScript;
 import ghidra.program.model.listing.CodeUnitFormat;
 import ghidra.program.model.listing.Instruction;
@@ -10,26 +11,26 @@ public class FjmIndexCheck extends GhidraScript {
 	@Override
 	public void run() throws Exception {
 		CodeUnitFormat fmt = CodeUnitFormat.DEFAULT;
-		boolean sawJumpIndex = false; // "; DATA_400[2]"
-		boolean sawFlipIndex = false; // "DATA_400[3] + dbit+..."
+		boolean sawJumpOp = false; // jump into run -> DATA_440 (op 2)
+		boolean sawFlipOp = false; // flip into run -> DATA_460 (op 3)
 		InstructionIterator ii = currentProgram.getListing().getInstructions(true);
 		while (ii.hasNext()) {
 			Instruction ins = ii.next();
 			for (int op = 0; op < ins.getNumOperands(); op++) {
 				String rep = fmt.getOperandRepresentationString(ins, op);
 				println("FJIDX @" + ins.getAddress() + " op" + op + " = \"" + rep + "\"");
-				if (rep.contains("[2]")) {
-					sawJumpIndex = true;
+				if (rep.contains("DATA_440")) {
+					sawJumpOp = true;
 				}
-				if (rep.contains("[3]")) {
-					sawFlipIndex = true;
+				if (rep.contains("DATA_460")) {
+					sawFlipOp = true;
 				}
 			}
 		}
-		if (sawJumpIndex && sawFlipIndex) {
+		if (sawJumpOp && sawFlipOp) {
 			println("FJIDX PASS");
 		} else {
-			println("FJIDX FAIL jump[2]=" + sawJumpIndex + " flip[3]=" + sawFlipIndex);
+			println("FJIDX FAIL jumpOp(DATA_440)=" + sawJumpOp + " flipOp(DATA_460)=" + sawFlipOp);
 		}
 	}
 }

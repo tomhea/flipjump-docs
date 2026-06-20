@@ -63,31 +63,29 @@ public class FjmAnalyzeCheck extends GhidraScript {
 			}
 		}
 
-		// Item 5: merged consecutive-data units render as a single "data n, ..." Data code unit.
+		// Item 5: merged data runs are one live, editable bit.data/hex.data/str.data unit whose
+		// operand shows the value (computed from the bytes); the per-op DATA_ labels are kept.
 		java.util.List<String> runs = new java.util.ArrayList<>();
 		DataIterator di = currentProgram.getListing().getDefinedData(true);
 		while (di.hasNext()) {
 			Data d = di.next();
-			if (d.isArray()) {
-				// Merged data run: a "data[n]" array; the bit/hex/str summary is the EOL comment.
-				String cmt = currentProgram.getListing().getComment(CodeUnit.EOL_COMMENT, d.getAddress());
-				println("FJANALYZE DATARUN @" + d.getAddress() + " mnem=\"" + d.getMnemonicString()
-						+ "\" operand=\"" + d.getDefaultValueRepresentation() + "\" ; " + cmt);
-				if (cmt != null) {
-					runs.add(cmt);
-				}
+			String mn = d.getMnemonicString();
+			if (mn != null && mn.endsWith(".data")) {
+				String rep = mn + " " + d.getDefaultValueRepresentation();
+				println("FJANALYZE DATARUN @" + d.getAddress() + " : " + rep);
+				runs.add(rep);
 			}
 		}
-		boolean run8 = false;
-		boolean run3 = false;
+		// run1 = [1,1,0,0,0,0,1,0] (8 ops, all 0/1, char 0x43) -> str.data "C"
+		// run2 = [5,2,0] (k=5>1) -> hex.data 0x25
+		boolean runStr = false;
+		boolean runHex = false;
 		for (String s : runs) {
-			if (s.contains("data 8") && s.contains("bit=67") && s.contains("hex=16777233")
-					&& s.contains("str=\"C\"")) {
-				run8 = true;
+			if (s.contains("str.data") && s.contains("\"C\"")) {
+				runStr = true;
 			}
-			if (s.contains("data 3") && s.contains("hex=37") && !s.contains("bit=")
-					&& !s.contains("str=")) {
-				run3 = true;
+			if (s.contains("hex.data") && s.contains("0x25")) {
+				runHex = true;
 			}
 		}
 
@@ -106,8 +104,8 @@ public class FjmAnalyzeCheck extends GhidraScript {
 		if (!io) fail.append("no-IO-label;");
 		if (!all.contains("variable")) fail.append("no-variable-class;");
 		if (!all.contains("input")) fail.append("no-input-class;");
-		if (!run8) fail.append("no-datarun8;");      // [1,1,0,0,0,0,1,0] -> bit=67 hex=16777233 str="C"
-		if (!run3) fail.append("no-datarun3;");      // [5,2,0] -> hex=37, bit/str dropped (k=5>1)
+		if (!runStr) fail.append("no-str.data;");     // [1,1,0,0,0,0,1,0] -> str.data "C"
+		if (!runHex) fail.append("no-hex.data;");     // [5,2,0] -> hex.data 0x25
 
 		println("FJANALYZE COUNTS writeRefs=" + writeRefs + " cjump=" + computedJumpRefs
 				+ " selfLoops=" + selfLoops + " smc=" + smc + " dataRuns=" + runs.size());

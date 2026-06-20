@@ -11,7 +11,6 @@ import ghidra.app.util.importer.MessageLog;
 import ghidra.program.model.address.Address;
 import ghidra.program.model.address.AddressSetView;
 import ghidra.program.model.address.AddressSpace;
-import ghidra.program.model.data.ArrayDataType;
 import ghidra.program.model.data.DataType;
 import ghidra.program.model.data.DataTypeConflictHandler;
 import ghidra.program.model.data.DataTypeManager;
@@ -237,30 +236,21 @@ public class FlipJumpAnalyzer extends AbstractAnalyzer {
 		Address start = ram.getAddress(startByte);
 		int lengthBytes = n * opBytes;
 
-		// Drop interior DATA_ labels (keep the run start's) so the merged unit reads as one array.
-		for (int t = 1; t < n; t++) {
-			Address interior = ram.getAddress(startByte + (long) t * opBytes);
-			Symbol prim = symbols.getPrimarySymbol(interior);
-			if (prim != null && prim.getName().startsWith("DATA_") && !prim.isPinned()) {
-				prim.delete();
-			}
-		}
 		try {
-			// A real array of one-op "data" elements (stride opBytes) so Ghidra renders offcut
-			// references into the run as DATA_xxx[opIndex]; the bit/hex/str summary goes in a comment.
-			DataType elem = dtm.resolve(new FlipJumpDataWord(dtm), DataTypeConflictHandler.DEFAULT_HANDLER);
-			ArrayDataType arr = new ArrayDataType(elem, n, opBytes);
+			// One live, editable Dynamic unit over the run (auto-classified bit/hex/str). The per-op
+			// DATA_ labels are kept (not deleted), so a flip/jump into the run resolves to the exact
+			// op it hit; the value is the type's representation, recomputed from the bytes (no comment).
+			DataType dt = dtm.resolve(pickDataType(dtm, values), DataTypeConflictHandler.DEFAULT_HANDLER);
 			listing.clearCodeUnits(start, start.add(lengthBytes - 1), false);
-			listing.createData(start, arr);
-			setComment(listing, start, "data " + buildDataRunRepr(n, values));
+			listing.createData(start, dt, lengthBytes);
 		} catch (Exception e) {
 			program.getBookmarkManager().setBookmark(start, BM_WARNING, BM_CATEGORY,
 					"data-run merge failed: " + e.getMessage());
 		}
 	}
 
-	/** Build the "n, bit=X, hex=Y, str=Z" summary text (see design doc for X/Y/Z semantics). */
-	static String buildDataRunRepr(int n, long[] values) {
+	/** Auto-classify a run: str (printable, all-0/1, multiple of 8) > bit (all-0/1) > hex. */
+	private static DataType pickDataType(DataTypeManager dtm, long[] values) {
 		boolean allBits = true;
 		for (long v : values) {
 			if (v > 1) {
@@ -268,39 +258,32 @@ public class FlipJumpAnalyzer extends AbstractAnalyzer {
 				break;
 			}
 		}
-		// hex=Y: each value is a nibble, least-significant first.
-		java.math.BigInteger hex = java.math.BigInteger.ZERO;
-		for (int t = values.length - 1; t >= 0; t--) {
-			hex = hex.shiftLeft(4).or(java.math.BigInteger.valueOf(values[t] & 0xf));
+		if (allBits && values.length % 8 == 0 && isPrintableString(values)) {
+			return new FlipJumpStrData(dtm);
 		}
-		StringBuilder sb = new StringBuilder();
-		sb.append(n);
 		if (allBits) {
-			// bit=X: each value is a bit, least-significant first.
-			java.math.BigInteger bit = java.math.BigInteger.ZERO;
-			for (int t = values.length - 1; t >= 0; t--) {
-				bit = bit.shiftLeft(1).or(java.math.BigInteger.valueOf(values[t] & 1));
-			}
-			sb.append(", bit=").append(bit.toString());
+			return new FlipJumpBitData(dtm);
 		}
-		sb.append(", hex=").append(hex.toString());
-		if (allBits && n % 8 == 0) {
-			// str=Z: 8 bits per char, least-significant bit first; first 8 addresses = first char.
-			StringBuilder str = new StringBuilder();
-			for (int c = 0; c < n / 8; c++) {
-				int ch = 0;
-				for (int b = 0; b < 8; b++) {
-					ch |= (int) (values[c * 8 + b] & 1) << b;
-				}
-				if (ch >= 0x20 && ch < 0x7f) {
-					str.append((char) ch);
-				} else {
-					str.append(String.format("\\x%02x", ch));
-				}
+		return new FlipJumpHexData(dtm);
+	}
+
+	/** True if the all-0/1 run decodes to at least one printable char and no unprintable (non-NUL) one. */
+	private static boolean isPrintableString(long[] values) {
+		boolean anyPrintable = false;
+		for (int c = 0; c < values.length / 8; c++) {
+			int ch = 0;
+			for (int b = 0; b < 8; b++) {
+				ch |= (int) (values[c * 8 + b] & 1) << b;
 			}
-			sb.append(", str=\"").append(str).append('"');
+			if (ch == 0) {
+				continue; // NUL allowed (terminator / padding)
+			}
+			if (ch < 0x20 || ch >= 0x7f) {
+				return false;
+			}
+			anyPrintable = true;
 		}
-		return sb.toString();
+		return anyPrintable;
 	}
 
 	// ------------------------------------------------------------- classification

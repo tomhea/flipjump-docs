@@ -59,23 +59,27 @@ data n, bit=X, hex=Y, str=Z
   first 8 addresses = first char. Printed quoted.
 - Prefixes stay literally `bit=` / `hex=` (they name the per-word interpretation, not the radix).
 
-**Mechanism (revised during implementation):** the run is laid down as a real Ghidra **array** of a
-custom one-op element type `FlipJumpDataWord` (a `BuiltIn`, mnemonic `data`, length = `opBytes`), so
-the run renders as `data[n]` and — crucially — a flip/jump landing inside it renders as
-`DATA_xxx[opIndex]` (Ghidra's native array offcut markup; `opIndex = byteOffset / opBytes`). The
-`data n, bit=X, hex=Y, str=Z` summary is attached as an **EOL comment** on the run's first line.
+**Mechanism (final design — live editable typed runs).** A run is laid down as ONE
+length-specifiable `Dynamic` `BuiltIn` unit of one of three types — `bit.data`, `hex.data`,
+`str.data` — whose operand shows the value recomputed from the bytes (`bit`→decimal, `hex`→`0x…`,
+`str`→`"…"`). Because the value is the type's representation, retyping (cast bit↔hex↔str) or resizing
+the unit updates the value immediately — no stale comment. Manual recast is gated by
+`getLength(MemBuffer,maxLength)` returning −1 when `accepts()` is false: `hex` always; `bit`/`str`
+only on all-0/1 data; `str` also needs an op count that is a multiple of 8. The analyzer auto-picks
+str (printable, all-0/1, ×8) → bit (all-0/1) → hex.
 
-A purely custom `DataType` cannot do both: a program's `DataTypeManager` can't persist a custom
-type's Java-rendered text (so the type must be a `BuiltIn`, persisted by class), and Ghidra renders
-offcut references as `[index]` only for genuine arrays — one type cannot be both a custom aggregate
-display *and* an array. Hence array-of-element + comment.
+**Which op was hit.** This single unit can't *also* carry an op-relative offset (arrays give
+`[index]`, but an array can't show a custom computed value — verified). The resolution: keep each
+op's own `DATA_<bit>` label and lay the value-type on top. A flip/jump into a run then resolves to
+the exact op's label — `DATA_440` (op 2), `DATA_460 + dbit+x` (op 3) — instead of `<run>+0xNN`
+(verified in w=16 via `FjmIndexCheck`). The value lives on the type; the op identity lives on the
+labels; they don't conflict.
 
-### Array-index offcut references
-
-A flip or jump whose target lands inside a merged run renders the run label with the op index:
-`DATA_4080+0x40 + dbit+0x6` → `DATA_4080[4] + dbit+0x6`, and `; DATA_4080+0x20` → `; DATA_4080[2]`.
-This follows automatically from the run being an array of `opBytes`-stride elements (verified in
-w=16 via `FjmIndexCheck`, since a w=8 run at ≥ 32·dw is unreachable by any 8-bit jump).
+Why not a custom aggregate-on-an-array: a program's `DataTypeManager` can't persist a custom type's
+Java-rendered text (so value types must be `BuiltIn`s), Ghidra renders an array's value only from
+per-element values or raw-byte char-strings (never a computed scalar), and `+N*dw` / subscript
+offsets aren't expressible in the plain-text operand field. The label-resolution approach sidesteps
+all three.
 
 ## Verification
 
