@@ -12,12 +12,14 @@ define register offset=16 size=4 contextreg;
 define context contextreg
     jnext = (0,0)
     selfloop = (1,1)
+    datactx = (2,2)
 ;
 
 define token flipword (16) flipval=(0,15) foff=(0,4) fk=(5,15);
 define token jumpword (16) jumpval=(0,15) jlow=(0,4) jmul=(5,15) jdata=(5,15);
 
 @define WS "2"    # word size in bytes (w/8)
+@define OPBYTES "4"  # bytes per op = dw/8 = 2*WS (base op stride for the flip label)
 @define DW "32"   # dw = 2w (bit-address of the IO output-0 bit)
 @define DW1 "33"  # dw+1 (bit-address of the IO output-1 bit)
 @define LOG2DW "5"  # log2(dw)
@@ -26,4 +28,5 @@ define token jumpword (16) jumpval=(0,15) jlow=(0,4) jmul=(5,15) jdata=(5,15);
 @define P_ZERO "flipval=0"
 @define P_IO0  "flipval=32"
 @define P_IO1  "flipval=33"
+@define P_DATA "jmul <= 0xf"   # data word: k <= 0xf (jmul is 11 bits here, still cheap)
 @include "flipjump.sinc"

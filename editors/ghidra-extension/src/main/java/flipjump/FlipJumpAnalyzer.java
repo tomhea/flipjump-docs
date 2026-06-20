@@ -11,6 +11,10 @@ import ghidra.app.util.importer.MessageLog;
 import ghidra.program.model.address.Address;
 import ghidra.program.model.address.AddressSetView;
 import ghidra.program.model.address.AddressSpace;
+import ghidra.program.model.data.ArrayDataType;
+import ghidra.program.model.data.DataType;
+import ghidra.program.model.data.DataTypeConflictHandler;
+import ghidra.program.model.data.DataTypeManager;
 import ghidra.program.model.listing.CodeUnit;
 import ghidra.program.model.listing.Listing;
 import ghidra.program.model.listing.Program;
@@ -31,9 +35,10 @@ import ghidra.util.task.TaskMonitor;
  * Post-load markup for FlipJump programs. Sweeps the loaded image in {@code dw}-aligned op-pairs
  * and applies the heuristics from the project spec:
  * <ul>
- *   <li>classifies each op as Data, Variable, Input jump, or Instruction (EOL comments);</li>
- *   <li>per instruction, adds a WRITE reference to the flip target byte and a COMPUTED_JUMP
- *       reference to the jump target byte;</li>
+ *   <li>classifies each op as Data, Variable, Input jump, or Instruction (Variable/Input get EOL
+ *       comments; the "data &lt;k&gt;" form is rendered by the SLEIGH spec, not commented here);</li>
+ *   <li>per instruction, adds a WRITE reference to the flip target byte (the jump reference to the
+ *       target's label is produced by the SLEIGH {@code goto JT}, not here);</li>
  *   <li>bookmarks self-loops (jump target == own address);</li>
  *   <li>bookmarks self-modifying ops (a flip target landing inside any identified instruction);</li>
  *   <li>labels the IO region and annotates {@code IO + (x-dw)} operand offsets;</li>
@@ -41,7 +46,7 @@ import ghidra.util.task.TaskMonitor;
  * </ul>
  * Note: FlipJump addresses are bit-granular while Ghidra references/labels are byte-granular, so
  * the bit-level {@code IO + n} and {@code label + dbit + x} offsets are emitted as EOL comments
- * (the byte-granular WRITE/COMPUTED_JUMP references are real Ghidra references).
+ * (the byte-granular WRITE reference is a real Ghidra reference).
  */
 public class FlipJumpAnalyzer extends AbstractAnalyzer {
 
@@ -122,7 +127,7 @@ public class FlipJumpAnalyzer extends AbstractAnalyzer {
 					continue;
 				}
 				Op op = new Op(p, flip, jump);
-				op.kind = classify(flip, jump, prevFlip, w, dw, dataMask);
+				op.kind = classify(flip, jump, prevFlip, w, dw, dataMask, p * 8L);
 				ops.add(op);
 				prevFlip = flip;
 			}
@@ -156,13 +161,13 @@ public class FlipJumpAnalyzer extends AbstractAnalyzer {
 				new DisassembleCommand(at, null, false).applyTo(program, monitor);
 			}
 			// Label every op with its BIT-address (op.byteAddr*8), prefixed by kind, so the listing
-			// uses these instead of Ghidra's byte-address LAB_ labels. E.g. byte 0x20 -> OP_00000100.
-			String bitHex = String.format("%08x", op.byteAddr * 8L);
+			// uses these instead of Ghidra's byte-address LAB_ labels. E.g. byte 0x880 -> OP_4400.
+			String bitHex = String.format("%x", op.byteAddr * 8L);
 			switch (op.kind) {
 				case DATA:
-					// Display "data <k>" comes from the SLEIGH spec; no EOL comment.
-					// Label real data only (above the 16*dw reserved/low region).
-					if (op.byteAddr * 8L > 16L * dw) {
+					// Display "data <k>" comes from the SLEIGH spec; no EOL comment. Label real data
+					// only (at/above the 32*dw region); the IO cell is left to ensureIoLabel.
+					if (op.byteAddr * 8L >= 32L * dw) {
 						createLabel(symbols, at, "DATA_" + bitHex);
 					}
 					break;
@@ -181,12 +186,135 @@ public class FlipJumpAnalyzer extends AbstractAnalyzer {
 					break;
 			}
 		}
+
+		// --- Pass 3: merge maximal runs of >=2 consecutive data ops into one "data n, ..." unit. ---
+		mergeDataRuns(program, listing, symbols, ram, ops, opBytes, dw);
 		return true;
+	}
+
+	// ------------------------------------------------------------- data-run merge
+
+	/**
+	 * Collapse each maximal run of >= 2 adjacent {@link Kind#DATA} ops (each at/above 32*dw) into a
+	 * single array of {@link FlipJumpDataWord} elements, so a flip/jump landing inside the run renders
+	 * as {@code DATA_xxx[opIndex]}; the {@code data n, bit=X, hex=Y, str=Z} summary is attached as an
+	 * EOL comment on the run.
+	 */
+	private void mergeDataRuns(Program program, Listing listing, SymbolTable symbols, AddressSpace ram,
+			List<Op> ops, int opBytes, long dw) {
+		DataTypeManager dtm = program.getDataTypeManager();
+		int i = 0;
+		while (i < ops.size()) {
+			if (!isMergeableData(ops.get(i), dw)) {
+				i++;
+				continue;
+			}
+			// Extend the run over adjacent mergeable data ops.
+			int j = i;
+			while (j + 1 < ops.size() && isMergeableData(ops.get(j + 1), dw)
+					&& ops.get(j + 1).byteAddr == ops.get(j).byteAddr + opBytes) {
+				j++;
+			}
+			int n = j - i + 1;
+			if (n >= 2) {
+				long[] values = new long[n];
+				for (int t = 0; t < n; t++) {
+					values[t] = ops.get(i + t).jump / dw; // data value k (jump = k*dw)
+				}
+				applyDataRun(program, listing, symbols, ram, dtm, ops.get(i).byteAddr, opBytes, values);
+			}
+			i = j + 1;
+		}
+	}
+
+	private static boolean isMergeableData(Op op, long dw) {
+		return op.kind == Kind.DATA && op.byteAddr * 8L >= 32L * dw;
+	}
+
+	private void applyDataRun(Program program, Listing listing, SymbolTable symbols, AddressSpace ram,
+			DataTypeManager dtm, long startByte, int opBytes, long[] values) {
+		int n = values.length;
+		Address start = ram.getAddress(startByte);
+		int lengthBytes = n * opBytes;
+
+		// Drop interior DATA_ labels (keep the run start's) so the merged unit reads as one array.
+		for (int t = 1; t < n; t++) {
+			Address interior = ram.getAddress(startByte + (long) t * opBytes);
+			Symbol prim = symbols.getPrimarySymbol(interior);
+			if (prim != null && prim.getName().startsWith("DATA_") && !prim.isPinned()) {
+				prim.delete();
+			}
+		}
+		try {
+			// A real array of one-op "data" elements (stride opBytes) so Ghidra renders offcut
+			// references into the run as DATA_xxx[opIndex]; the bit/hex/str summary goes in a comment.
+			DataType elem = dtm.resolve(new FlipJumpDataWord(dtm), DataTypeConflictHandler.DEFAULT_HANDLER);
+			ArrayDataType arr = new ArrayDataType(elem, n, opBytes);
+			listing.clearCodeUnits(start, start.add(lengthBytes - 1), false);
+			listing.createData(start, arr);
+			setComment(listing, start, "data " + buildDataRunRepr(n, values));
+		} catch (Exception e) {
+			program.getBookmarkManager().setBookmark(start, BM_WARNING, BM_CATEGORY,
+					"data-run merge failed: " + e.getMessage());
+		}
+	}
+
+	/** Build the "n, bit=X, hex=Y, str=Z" summary text (see design doc for X/Y/Z semantics). */
+	static String buildDataRunRepr(int n, long[] values) {
+		boolean allBits = true;
+		for (long v : values) {
+			if (v > 1) {
+				allBits = false;
+				break;
+			}
+		}
+		// hex=Y: each value is a nibble, least-significant first.
+		java.math.BigInteger hex = java.math.BigInteger.ZERO;
+		for (int t = values.length - 1; t >= 0; t--) {
+			hex = hex.shiftLeft(4).or(java.math.BigInteger.valueOf(values[t] & 0xf));
+		}
+		StringBuilder sb = new StringBuilder();
+		sb.append(n);
+		if (allBits) {
+			// bit=X: each value is a bit, least-significant first.
+			java.math.BigInteger bit = java.math.BigInteger.ZERO;
+			for (int t = values.length - 1; t >= 0; t--) {
+				bit = bit.shiftLeft(1).or(java.math.BigInteger.valueOf(values[t] & 1));
+			}
+			sb.append(", bit=").append(bit.toString());
+		}
+		sb.append(", hex=").append(hex.toString());
+		if (allBits && n % 8 == 0) {
+			// str=Z: 8 bits per char, least-significant bit first; first 8 addresses = first char.
+			StringBuilder str = new StringBuilder();
+			for (int c = 0; c < n / 8; c++) {
+				int ch = 0;
+				for (int b = 0; b < 8; b++) {
+					ch |= (int) (values[c * 8 + b] & 1) << b;
+				}
+				if (ch >= 0x20 && ch < 0x7f) {
+					str.append((char) ch);
+				} else {
+					str.append(String.format("\\x%02x", ch));
+				}
+			}
+			sb.append(", str=\"").append(str).append('"');
+		}
+		return sb.toString();
 	}
 
 	// ------------------------------------------------------------- classification
 
-	private static Kind classify(long flip, long jump, long prevFlip, int w, long dw, long dataMask) {
+	private static Kind classify(long flip, long jump, long prevFlip, int w, long dw, long dataMask,
+			long opBitAddr) {
+		// The IO cell (bit dw) is always data.
+		if (opBitAddr == dw) {
+			return Kind.DATA;
+		}
+		// Low region (< 32*dw) is all ops, regardless of token pattern (besides IO above).
+		if (opBitAddr < 32L * dw) {
+			return Kind.INSTRUCTION;
+		}
 		// Data: flip == 0 and jump is k*dw for k in 0..0xf (its bits stay within the 0xf*dw field).
 		if (flip == 0 && (jump & dataMask) == 0) {
 			return Kind.DATA;
@@ -268,8 +396,23 @@ public class FlipJumpAnalyzer extends AbstractAnalyzer {
 
 	private void ensureIoLabel(SymbolTable symbols, AddressSpace ram, long dw) {
 		Address ioStart = ram.getAddress(dw >> 3); // byte address of bit-address dw
-		if (symbols.getPrimarySymbol(ioStart) == null) {
-			createLabel(symbols, ioStart, "IO");
+		// Ensure the IO cell is named "IO". A plain "create only if unlabeled" check is not enough:
+		// when an op sits at the IO address and is itself a jump target, the SLEIGH `goto JT` causes
+		// Ghidra's reference analysis to auto-create a default LAB_ symbol there before this analyzer
+		// runs, which would otherwise suppress the IO label. So add "IO" unless it already exists,
+		// and make it primary so the cell reads as "IO".
+		for (Symbol s : symbols.getSymbols(ioStart)) {
+			if ("IO".equals(s.getName())) {
+				return;
+			}
+		}
+		try {
+			Symbol io = symbols.createLabel(ioStart, "IO", SourceType.ANALYSIS);
+			if (io != null) {
+				io.setPrimary();
+			}
+		} catch (InvalidInputException e) {
+			// ignore — a bad/duplicate name is not fatal to analysis
 		}
 	}
 

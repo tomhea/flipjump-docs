@@ -42,7 +42,9 @@ public class FjmEquateCheck extends GhidraScript {
 				if (rep.contains("dbit")) {
 					sawDbit = true;
 				}
-				if (rep.contains("*dw")) { // the navigable "k*dw + ..." base form
+				// The flip operand now renders "<base-label> + dbit+x" (item 2): a kind-label base
+				// (OP_/VAR_/DATA_/IN_) followed by an offset, instead of the old "k*dw + ...".
+				if (rep.matches(".*\\b(OP|VAR|DATA|IN)_[0-9a-fA-F]+ \\+ .*")) {
 					sawLabelOffset = true;
 				}
 			}

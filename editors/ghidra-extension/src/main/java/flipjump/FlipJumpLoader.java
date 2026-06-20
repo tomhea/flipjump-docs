@@ -83,6 +83,7 @@ public class FlipJumpLoader extends AbstractProgramWrapperLoader {
 		ProgramContext programContext = program.getProgramContext();
 		Register jnext = programContext.getRegister("jnext");
 		Register selfloop = programContext.getRegister("selfloop");
+		Register datactx = programContext.getRegister("datactx");
 
 		// Op-aligned addresses to disassemble at load time (so the import summary's instruction
 		// count is correct and every op is analyzed). Excludes big reserves (see below).
@@ -133,30 +134,29 @@ public class FlipJumpLoader extends AbstractProgramWrapperLoader {
 				toDisassemble.add(ram.getAddress(startByte + (w / 2) * opBytes));
 			}
 
-			// Per non-data op, set a context bit so the SLEIGH spec can render it specially:
-			//   selfloop=1 when the jump targets this op itself ("self-loop"),
+			// Per op, set a context bit so the SLEIGH spec can render it specially:
+			//   datactx=1   for a true data word (flip 0, jump = k*dw, k <= 0xf) AT/ABOVE 32*dw, so
+			//               the "data <k>" constructor wins; below 32*dw the bit stays clear and the
+			//               low region renders as ordinary ops (see design doc).
+			//   selfloop=1  when the jump targets this op itself ("self-loop"),
 			//   jnext=1     when the jump targets the immediately-following op ("flip ;").
-			// Data ops (flip 0, jump = k*dw, k <= 0xf) are left clear so the "data <k>" constructor
-			// (the most token-specific) wins.
 			long dw = 2L * fjm.getWordSize();
 			for (int k = 0; k + 1 < seg.dataWords.length; k += 2) {
 				long flip = seg.dataWords[k];
 				long jump = seg.dataWords[k + 1];
+				long opByte = (seg.segmentStart + k) * wordBytes;
 				boolean isData = flip == 0 && (jump % dw) == 0 && (jump / dw) <= 0xf;
 				if (isData) {
+					if (datactx != null && opByte * 8L >= 32L * dw) {
+						setContext(programContext, datactx, ram.getAddress(opByte), settings);
+					}
 					continue;
 				}
-				long opByte = (seg.segmentStart + k) * wordBytes;
 				long jumpByte = jump >>> 3;
 				Register ctxBit = (jumpByte == opByte) ? selfloop
 						: (jumpByte == opByte + opBytes) ? jnext : null;
 				if (ctxBit != null) {
-					Address opAddr = ram.getAddress(opByte);
-					try {
-						programContext.setValue(ctxBit, opAddr, opAddr, BigInteger.ONE);
-					} catch (ContextChangeException e) {
-						settings.log().appendException(e);
-					}
+					setContext(programContext, ctxBit, ram.getAddress(opByte), settings);
 				}
 			}
 		}
@@ -168,5 +168,15 @@ public class FlipJumpLoader extends AbstractProgramWrapperLoader {
 			cmd.applyTo(program, settings.monitor());
 		}
 		// Execution starts at bit-address 0 (byte 0); the entry symbol is declared in the pspec.
+	}
+
+	/** Set a one-op-wide context register value of 1, logging (not throwing) on failure. */
+	private static void setContext(ProgramContext ctx, Register reg, Address opAddr,
+			Loader.ImporterSettings settings) {
+		try {
+			ctx.setValue(reg, opAddr, opAddr, BigInteger.ONE);
+		} catch (ContextChangeException e) {
+			settings.log().appendException(e);
+		}
 	}
 }

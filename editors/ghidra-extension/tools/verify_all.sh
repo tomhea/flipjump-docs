@@ -36,6 +36,7 @@ run "Headless loader/SLEIGH (real w=64/v3)" "FJCHK PASS" bash "$HERE/headless_te
 run "Headless display rules (w=8: f;j, IO/IO+1, missing flip, omit jump, data ;x*dw)" "FJCHK PASS" bash "$HERE/headless_test.sh" display_demo FjmHeadlessCheck.java
 run "Headless flip equates (label+offset / label+dbit+x)" "FJEQ PASS" bash "$HERE/headless_test.sh" flip_demo FjmEquateCheck.java
 run "Headless analyzer"              "FJANALYZE PASS" bash "$HERE/headless_test.sh" analyzer_demo FjmAnalyzeCheck.java
+run "Headless data-run array index (w=16: refs into a run -> DATA_x[i])" "FJIDX PASS" bash "$HERE/headless_test.sh" datarun_demo FjmIndexCheck.java
 
 echo "=================================================================="
 if [ "$fail" -eq 0 ]; then
