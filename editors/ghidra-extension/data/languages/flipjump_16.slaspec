@@ -11,10 +11,11 @@ define register offset=0 size=2 [ PC ];
 define register offset=16 size=4 contextreg;
 define context contextreg
     jnext = (0,0)
+    selfloop = (1,1)
 ;
 
 define token flipword (16) flipval=(0,15) foff=(0,4) fk=(5,15);
-define token jumpword (16) jumpval=(0,15) jlow=(0,4) jmul=(5,15);
+define token jumpword (16) jumpval=(0,15) jlow=(0,4) jmul=(5,15) jdata=(5,15);
 
 @define WS "2"    # word size in bytes (w/8)
 @define DW "32"   # dw = 2w (bit-address of the IO output-0 bit)

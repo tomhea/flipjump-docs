@@ -82,6 +82,7 @@ public class FlipJumpLoader extends AbstractProgramWrapperLoader {
 		AddressSpace ram = program.getAddressFactory().getDefaultAddressSpace();
 		ProgramContext programContext = program.getProgramContext();
 		Register jnext = programContext.getRegister("jnext");
+		Register selfloop = programContext.getRegister("selfloop");
 
 		// Op-aligned addresses to disassemble at load time (so the import summary's instruction
 		// count is correct and every op is analyzed). Excludes big reserves (see below).
@@ -132,19 +133,29 @@ public class FlipJumpLoader extends AbstractProgramWrapperLoader {
 				toDisassemble.add(ram.getAddress(startByte + (w / 2) * opBytes));
 			}
 
-			// Set the jnext context bit on each data op whose jump targets the immediately-following
-			// op, so the SLEIGH spec renders it with the jump omitted ("flip ;").
-			if (jnext != null) {
-				for (int k = 0; k + 1 < seg.dataWords.length; k += 2) {
-					long opByte = (seg.segmentStart + k) * wordBytes;
-					long jumpByte = seg.dataWords[k + 1] >>> 3;
-					if (jumpByte == opByte + opBytes) {
-						Address opAddr = ram.getAddress(opByte);
-						try {
-							programContext.setValue(jnext, opAddr, opAddr, BigInteger.ONE);
-						} catch (ContextChangeException e) {
-							settings.log().appendException(e);
-						}
+			// Per non-data op, set a context bit so the SLEIGH spec can render it specially:
+			//   selfloop=1 when the jump targets this op itself ("self-loop"),
+			//   jnext=1     when the jump targets the immediately-following op ("flip ;").
+			// Data ops (flip 0, jump = k*dw, k <= 0xf) are left clear so the "data <k>" constructor
+			// (the most token-specific) wins.
+			long dw = 2L * fjm.getWordSize();
+			for (int k = 0; k + 1 < seg.dataWords.length; k += 2) {
+				long flip = seg.dataWords[k];
+				long jump = seg.dataWords[k + 1];
+				boolean isData = flip == 0 && (jump % dw) == 0 && (jump / dw) <= 0xf;
+				if (isData) {
+					continue;
+				}
+				long opByte = (seg.segmentStart + k) * wordBytes;
+				long jumpByte = jump >>> 3;
+				Register ctxBit = (jumpByte == opByte) ? selfloop
+						: (jumpByte == opByte + opBytes) ? jnext : null;
+				if (ctxBit != null) {
+					Address opAddr = ram.getAddress(opByte);
+					try {
+						programContext.setValue(ctxBit, opAddr, opAddr, BigInteger.ONE);
+					} catch (ContextChangeException e) {
+						settings.log().appendException(e);
 					}
 				}
 			}

@@ -160,7 +160,7 @@ public class FlipJumpAnalyzer extends AbstractAnalyzer {
 			String bitHex = String.format("%08x", op.byteAddr * 8L);
 			switch (op.kind) {
 				case DATA:
-					setComment(listing, at, "FlipJump: data");
+					// Display "data <k>" comes from the SLEIGH spec; no EOL comment.
 					// Label real data only (above the 16*dw reserved/low region).
 					if (op.byteAddr * 8L > 16L * dw) {
 						createLabel(symbols, at, "DATA_" + bitHex);
@@ -216,7 +216,6 @@ public class FlipJumpAnalyzer extends AbstractAnalyzer {
 
 		long flipByte = op.flip >> 3;
 		long jumpByte = op.jump >> 3;
-		Address jumpTarget = ram.getAddress(jumpByte);
 
 		// Flip operand (operand 0). The SLEIGH spec renders it as "<k>*dw + dbit + x" (a computed,
 		// clickable form like the jump). Add a PRIMARY WRITE reference to the base op (the flipped
@@ -239,15 +238,12 @@ public class FlipJumpAnalyzer extends AbstractAnalyzer {
 			}
 		}
 
-		// COMPUTED_JUMP to the jump target (operand 1), omitted on fall-through to the next op.
-		if (jumpByte != op.byteAddr + opBytes) {
-			refs.addMemoryReference(at, jumpTarget, RefType.COMPUTED_JUMP, SourceType.ANALYSIS, 1);
-		}
+		// The jump reference (to the target's label, navigable) is created by the SLEIGH `goto JT`.
 
-		// Self-loop: jump target byte == this op's byte address.
+		// Self-loop: jump target byte == this op's byte address. Display "self-loop" comes from the
+		// SLEIGH spec (loader-set selfloop context); here we just bookmark it.
 		if (jumpByte == op.byteAddr) {
 			program.getBookmarkManager().setBookmark(at, BM_ANALYSIS, BM_CATEGORY, "self-loop");
-			appendComment(listing, at, "self-loop");
 		}
 
 		// Self-modifying op: a flip target landing inside any identified instruction's bytes.

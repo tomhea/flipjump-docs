@@ -34,11 +34,11 @@ fdisp: "IO"   is $(P_IO0)  { local v:$(WS) = $(DW);   export v; }
 fdisp: "IO+1" is $(P_IO1)  { local v:$(WS) = $(DW1);  export v; }
 fdisp: fk^"*dw"^foffpart is flipval & fk & foffpart { local v:$(WS) = flipval; export v; }
 
-# ---- jump operand: display + exported bit-address value ----
-# Op-aligned jump targets (a multiple of dw) are shown as "<k>*dw" (k = op index); otherwise the
-# raw bit-address. (jlow/jmul split jumpval at the dw bit boundary.)
-jdisp: jmul^"*dw" is jlow=0 & jmul { local v:$(WS) = jmul << $(LOG2DW); export v; }
-jdisp: jumpval    is jumpval       { local v:$(WS) = jumpval;          export v; }
+# ---- jump operand: the jump TARGET as a byte address ----
+# The jump's byte address (jump >> 3). It is displayed as the symbol at that address (so a jump to
+# op k reads as its OP_/DATA_/... label) and a `goto JT` branches there, so the operand is
+# click-navigable to the target.
+JT: tgt is jumpval [ tgt = jumpval >> 3; ] { export *[ram]:1 tgt; }
 
 # flip the bit at bit-address `addr` (shared by both constructors below).
 macro flipbit(addr) {
@@ -50,16 +50,26 @@ macro flipbit(addr) {
     *[ram]:1 fbyte = cur ^ mask;
 }
 
-# Empty mnemonic, so flip is operand 0 (a scalar the analyzer can attach equates to) and jump is
-# operand 1. The `jnext` context bit (set by the loader when this op's jump targets the very next
-# op) selects whether the jump operand is shown: jnext=0 -> "flip ; jump"; jnext=1 -> "flip ;".
-:"" fdisp ";" jdisp is jnext=0 & fdisp ; jdisp {
+# A FlipJump "data" word: flip 0 and jump = k*dw with k <= 0xf. Shown as "data <k>" (a no-flow
+# NOP); the loader leaves jnext/selfloop clear for these, and this is the most token-specific
+# constructor so it wins.
+:"data "^jdata is $(P_ZERO) ; jlow=0 & jmul <= 0xf & jdata { }
+
+# Self-loop: the jump targets this op's own address (loader-set `selfloop` context). Shown as
+# "self-loop"; the goto to its own address makes it click-navigable.
+:"self-loop" is selfloop=1 & fdisp ; JT {
     flipbit(fdisp);
-    local jaddr:$(WS) = jdisp >> 3;
-    goto [jaddr];
+    goto inst_start;
 }
-:"" fdisp ";" is jnext=1 & fdisp ; jdisp {
+
+# Empty mnemonic, so flip is operand 0 and the jump target is operand 1 (its label). The `jnext`
+# context bit (loader-set when the jump targets the very next op) selects whether the jump operand
+# is shown: jnext=0 -> "flip ; <target>"; jnext=1 -> "flip ;".
+:"" fdisp ";" JT is selfloop=0 & jnext=0 & fdisp ; JT {
     flipbit(fdisp);
-    local jaddr:$(WS) = jdisp >> 3;
-    goto [jaddr];
+    goto JT;
+}
+:"" fdisp ";" is selfloop=0 & jnext=1 & fdisp ; JT {
+    flipbit(fdisp);
+    goto JT;
 }

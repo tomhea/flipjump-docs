@@ -12,12 +12,13 @@ define register offset=0 size=8 [ PC ];
 define register offset=16 size=4 contextreg;
 define context contextreg
     jnext = (0,0)
+    selfloop = (1,1)
 ;
 
 # flo/fhi are 32-bit halves of flipval: SLEIGH can't put an equality constraint on a full 64-bit
 # field, so the special-value patterns below match the low half (and assert the high half is 0).
 define token flipword (64) flipval=(0,63) flo=(0,31) fhi=(32,63) foff=(0,6) fk=(7,63);
-define token jumpword (64) jumpval=(0,63) jlow=(0,6) jmul=(7,63);
+define token jumpword (64) jumpval=(0,63) jlow=(0,6) jmul=(7,63) jdata=(7,63);
 
 @define WS "8"     # word size in bytes (w/8)
 @define DW "128"   # dw = 2w (bit-address of the IO output-0 bit)
