@@ -1,43 +1,40 @@
-/* Headless check (#3/#4): every op in a merged run keeps its own DATA_<bit> label, so a flip/jump
- * into the run resolves to the exact op it hit (and the names survive split/retype), and renaming an
- * op's label shows the new name at the reference. Runs on datarun_demo.fjm (w=16): the run is at
+/* Headless check (#3): a flip/jump INTO a merged data run shows DATA_<run>[opIndex] when the op is
+ * unlabelled, and YOUR label when you place one. Runs on datarun_demo.fjm (w=16): the run is at
  * DATA_400 (4 ops); a jump targets op 2 (bit 0x440) and a flip targets op 3 (bit 0x460, byte 140).
- * Ends "FJIDX PASS" if the refs show DATA_440 / DATA_460 and, after renaming op 3, the flip shows it. */
+ * Ends "FJIDX PASS" if unlabelled refs show [2]/[3] and, after labelling op 3, the flip shows it. */
 import ghidra.app.script.GhidraScript;
 import ghidra.program.model.listing.CodeUnitFormat;
 import ghidra.program.model.listing.Instruction;
 import ghidra.program.model.symbol.SourceType;
-import ghidra.program.model.symbol.Symbol;
 
 public class FjmIndexCheck extends GhidraScript {
 	@Override
 	public void run() throws Exception {
 		CodeUnitFormat fmt = CodeUnitFormat.DEFAULT;
-		Instruction jump = getInstructionAt(toAddr(0)); // op1=jump -> run op 2 (DATA_440)
-		Instruction flip = getInstructionAt(toAddr(4)); // op0=flip -> run op 3 (DATA_460)
+		Instruction jump = getInstructionAt(toAddr(0)); // op1=jump -> run op 2
+		Instruction flip = getInstructionAt(toAddr(4)); // op0=flip -> run op 3
 		String jrep = fmt.getOperandRepresentationString(jump, 1);
 		String frep = fmt.getOperandRepresentationString(flip, 0);
-		println("FJIDX jump = \"" + jrep + "\"");
-		println("FJIDX flip = \"" + frep + "\"");
-		boolean opJump = jrep.contains("DATA_440");
-		boolean opFlip = frep.contains("DATA_460");
+		println("FJIDX unlabelled jump = \"" + jrep + "\"");
+		println("FJIDX unlabelled flip = \"" + frep + "\"");
+		boolean idxJump = jrep.contains("[2]");
+		boolean idxFlip = frep.contains("[3]");
 
-		// Rename op 3's label and confirm the flip now shows the new name.
-		Symbol s = currentProgram.getSymbolTable().getPrimarySymbol(toAddr(140));
-		int tx = currentProgram.startTransaction("rename op3");
+		// Place a user label on op 3 (byte 140) and confirm the flip now shows it.
+		int tx = currentProgram.startTransaction("label op3");
 		try {
-			s.setName("myvar", SourceType.USER_DEFINED);
+			currentProgram.getSymbolTable().createLabel(toAddr(140), "myvar", SourceType.USER_DEFINED);
 		} finally {
 			currentProgram.endTransaction(tx, true);
 		}
 		String frep2 = fmt.getOperandRepresentationString(getInstructionAt(toAddr(4)), 0);
-		println("FJIDX renamed flip = \"" + frep2 + "\"");
-		boolean renamed = frep2.contains("myvar");
+		println("FJIDX labelled flip = \"" + frep2 + "\"");
+		boolean userLabel = frep2.contains("myvar");
 
-		if (opJump && opFlip && renamed) {
+		if (idxJump && idxFlip && userLabel) {
 			println("FJIDX PASS");
 		} else {
-			println("FJIDX FAIL opJump=" + opJump + " opFlip=" + opFlip + " renamed=" + renamed);
+			println("FJIDX FAIL idxJump=" + idxJump + " idxFlip=" + idxFlip + " userLabel=" + userLabel);
 		}
 	}
 }

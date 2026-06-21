@@ -240,9 +240,15 @@ public class FlipJumpAnalyzer extends AbstractAnalyzer {
 		Address start = ram.getAddress(startByte);
 		int lengthBytes = n * opBytes;
 
-		// Keep EVERY op's DATA_<bit> label (not just the run start). A flip/jump into the run then
-		// resolves to the hit op's own label, and the names survive when the user splits/retypes the
-		// run (every potential split boundary is already named, as a fresh analysis would name it).
+		// Drop the interior auto DATA_ labels (keep the run start's) so an unlabelled op shows
+		// DATA_<run>[opIndex]; a label the user places on an op overrides that with their label.
+		for (int t = 1; t < n; t++) {
+			Address interior = ram.getAddress(startByte + (long) t * opBytes);
+			Symbol prim = symbols.getPrimarySymbol(interior);
+			if (prim != null && prim.getName().startsWith("DATA_") && !prim.isPinned()) {
+				prim.delete();
+			}
+		}
 		try {
 			// An ARRAY of one-op bit/hex/str elements (auto-classified): split/retype/label it in the
 			// GUI; FlipJumpValueFieldFactory shows the live combined value (recomputed from the bytes).
