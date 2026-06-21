@@ -1,15 +1,10 @@
 /* FlipJump Ghidra extension — see README.md. */
 package flipjump;
 
-import java.math.BigInteger;
-
 import ghidra.program.model.data.DataType;
 import ghidra.program.model.data.DataTypeManager;
 
-/**
- * A data run read as a hex number: each op is one nibble, least-significant first. Always applies
- * (any data value fits a nibble via its low 4 bits). Example: {@code hex.data} over 3 ops {@code 0x25}.
- */
+/** One op read as a nibble; a run of these reads as a hex number, LSB first. */
 public class FlipJumpHexData extends FlipJumpDataType {
 
 	public FlipJumpHexData() {
@@ -27,20 +22,16 @@ public class FlipJumpHexData extends FlipJumpDataType {
 
 	@Override
 	public String getDescription() {
-		return "FlipJump data run read as a hex number (one nibble per op, LSB first)";
+		return "FlipJump data as nibbles (one nibble per op, LSB first); run value is a hex number";
 	}
 
 	@Override
-	boolean accepts(long[] values) {
-		return true; // casting to hex always works
+	String perOpText(long k) {
+		return Long.toString(k & 0xf);
 	}
 
 	@Override
-	String valueText(long[] values) {
-		BigInteger hex = BigInteger.ZERO;
-		for (int i = values.length - 1; i >= 0; i--) {
-			hex = hex.shiftLeft(4).or(BigInteger.valueOf(values[i] & 0xf));
-		}
-		return "0x" + hex.toString(16);
+	String combinedValue(long[] values) {
+		return hexText(values);
 	}
 }

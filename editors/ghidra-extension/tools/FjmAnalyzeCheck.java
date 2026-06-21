@@ -63,31 +63,22 @@ public class FjmAnalyzeCheck extends GhidraScript {
 			}
 		}
 
-		// Item 5: merged data runs are one live, editable bit.data/hex.data/str.data unit whose
-		// operand shows the value (computed from the bytes); the per-op DATA_ labels are kept.
+		// Merged data runs are an ARRAY of one-op bit.data/hex.data/str.data elements (auto-classified);
+		// the combined value is shown live by FlipJumpValueFieldFactory (a listing field, GUI only).
 		java.util.List<String> runs = new java.util.ArrayList<>();
 		DataIterator di = currentProgram.getListing().getDefinedData(true);
 		while (di.hasNext()) {
 			Data d = di.next();
-			String mn = d.getMnemonicString();
-			if (mn != null && mn.endsWith(".data")) {
-				String rep = mn + " " + d.getDefaultValueRepresentation();
-				println("FJANALYZE DATARUN @" + d.getAddress() + " : " + rep);
-				runs.add(rep);
+			if (d.isArray()) {
+				String elem = ((ghidra.program.model.data.Array) d.getDataType()).getDataType().getName();
+				println("FJANALYZE DATARUN @" + d.getAddress() + " " + d.getMnemonicString()
+						+ " elem=" + elem);
+				runs.add(elem);
 			}
 		}
-		// run1 = [1,1,0,0,0,0,1,0] (8 ops, all 0/1, char 0x43) -> str.data "C"
-		// run2 = [5,2,0] (k=5>1) -> hex.data 0x25
-		boolean runStr = false;
-		boolean runHex = false;
-		for (String s : runs) {
-			if (s.contains("str.data") && s.contains("\"C\"")) {
-				runStr = true;
-			}
-			if (s.contains("hex.data") && s.contains("0x25")) {
-				runHex = true;
-			}
-		}
+		// run1 = [1,1,0,0,0,0,1,0] (8 ops, all 0/1, char 0x43) -> str.data; run2 = [5,2,0] -> hex.data
+		boolean runStr = runs.contains("str.data");
+		boolean runHex = runs.contains("hex.data");
 
 		boolean io = !currentProgram.getSymbolTable().getGlobalSymbols("IO").isEmpty();
 		println("FJANALYZE IO_LABEL=" + io);

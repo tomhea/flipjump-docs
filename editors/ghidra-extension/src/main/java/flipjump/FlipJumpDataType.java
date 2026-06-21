@@ -1,50 +1,28 @@
 /* FlipJump Ghidra extension — see README.md. */
 package flipjump;
 
+import java.math.BigInteger;
+
 import ghidra.docking.settings.Settings;
 import ghidra.program.model.data.BuiltIn;
 import ghidra.program.model.data.CategoryPath;
-import ghidra.program.model.data.DataType;
 import ghidra.program.model.data.DataTypeManager;
-import ghidra.program.model.data.Dynamic;
+import ghidra.program.model.lang.ProgramArchitecture;
 import ghidra.program.model.mem.MemBuffer;
 
 /**
- * Base for the three live, editable "data run" types — {@code bit.data}, {@code hex.data},
- * {@code str.data}. A run of consecutive FlipJump data ops is laid down as ONE of these
- * length-specifiable {@link Dynamic} units; the operand shows the run's value, recomputed from the
- * bytes every time, so retyping (bit/hex/str) or resizing the unit updates the value immediately and
- * no stale comment is involved. Each op keeps its own {@code DATA_<bit>} label, so a flip/jump into a
- * run still resolves to the exact op it hit.
- *
- * <p>Manual recasting is gated by {@link #accepts}: {@link #getLength(MemBuffer, int)} returns -1
- * (so Ghidra rejects the type) when the bytes can't be read this way — e.g. {@code bit}/{@code str}
- * only accept all-0/1 data. Each value (k) is {@code jump / dw} of one op.
+ * Base for the three one-op "data word" element types — {@code bit.data}, {@code hex.data},
+ * {@code str.data}. A run of consecutive FlipJump data ops is laid down as an ARRAY of one of these
+ * (so it can be split, retyped per-range, and labelled per-op in the GUI, and references resolve to
+ * either {@code [index]} or whatever label you place on an op). Each element is one op
+ * ({@code opBytes}) and shows its own value; the run's combined value
+ * (bit→decimal / hex→{@code 0x…} / str→{@code "…"}) is shown live by
+ * {@link FlipJumpValueFieldFactory}, which reads {@link #combinedValue} from the array's bytes.
  */
-abstract class FlipJumpDataType extends BuiltIn implements Dynamic {
+abstract class FlipJumpDataType extends BuiltIn {
 
 	FlipJumpDataType(String name, DataTypeManager dtm) {
 		super(CategoryPath.ROOT, name, dtm);
-	}
-
-	@Override
-	public boolean canSpecifyLength() {
-		return true;
-	}
-
-	@Override
-	public DataType getReplacementBaseType() {
-		return null;
-	}
-
-	@Override
-	public int getLength() {
-		return -1;
-	}
-
-	@Override
-	public Object getValue(MemBuffer buf, Settings settings, int length) {
-		return null;
 	}
 
 	@Override
@@ -53,44 +31,63 @@ abstract class FlipJumpDataType extends BuiltIn implements Dynamic {
 	}
 
 	@Override
-	public boolean isEquivalent(DataType dt) {
+	public int getLength() {
+		int ob = opBytes();
+		return ob > 0 ? ob : 1;
+	}
+
+	@Override
+	public Object getValue(MemBuffer buf, Settings settings, int length) {
+		return null;
+	}
+
+	@Override
+	public boolean isEquivalent(ghidra.program.model.data.DataType dt) {
 		return dt != null && dt.getClass() == getClass();
 	}
 
 	@Override
-	public int getLength(MemBuffer buf, int maxLength) {
-		if (maxLength <= 0) {
-			return -1;
-		}
-		return accepts(readValues(buf, maxLength)) ? maxLength : -1;
-	}
-
-	@Override
 	public String getRepresentation(MemBuffer buf, Settings settings, int length) {
-		return valueText(readValues(buf, length));
+		// One element = one op; show this op's own value.
+		return perOpText(opValue(buf, wordBytes(buf)));
 	}
 
-	/** Whether this type can represent the given data values (drives manual-recast validity). */
-	abstract boolean accepts(long[] values);
+	/** This element's per-op cell text (bit: 0/1; hex: a nibble; str: 0/1). */
+	abstract String perOpText(long k);
 
-	/** The operand text for these values (the live "value in the type"). */
-	abstract String valueText(long[] values);
+	/** The whole run's combined value text from its per-op values (shown by the listing field). */
+	abstract String combinedValue(long[] values);
 
-	/** Decode the run's per-op data values k = jump/dw from the bytes. */
+	// ---- shared decoding helpers ----
+
+	static int wordBytes(MemBuffer buf) {
+		return buf.getAddress().getAddressSpace().getPointerSize();
+	}
+
+	/** data value k = jump/dw of the op whose flip word starts at {@code opStart} bytes into buf. */
+	static long opValueAt(MemBuffer buf, int opStart, int wordBytes) {
+		long dw = (long) wordBytes * 16L; // 2w bits
+		long jump = readWordLE(buf, opStart + wordBytes, wordBytes);
+		return dw == 0 ? 0 : jump / dw;
+	}
+
+	static long opValue(MemBuffer buf, int wordBytes) {
+		return opValueAt(buf, 0, wordBytes);
+	}
+
+	/** Decode every op value k in a run of {@code length} bytes. */
 	static long[] readValues(MemBuffer buf, int length) {
-		int wordBytes = buf.getAddress().getAddressSpace().getPointerSize();
-		int opBytes = 2 * wordBytes;
-		long dw = (long) wordBytes * 16L; // 2w bits, w = wordBytes*8
+		int wb = wordBytes(buf);
+		int opBytes = 2 * wb;
 		int n = opBytes <= 0 ? 0 : length / opBytes;
 		long[] v = new long[n];
 		for (int i = 0; i < n; i++) {
-			long jump = readWordLE(buf, i * opBytes + wordBytes, wordBytes);
-			v[i] = dw == 0 ? 0 : jump / dw;
+			v[i] = opValueAt(buf, i * opBytes, wb);
 		}
 		return v;
 	}
 
-	private static long readWordLE(MemBuffer buf, int offset, int wordBytes) {
+	static long readWordLE(MemBuffer buf, int offset, int wordBytes) {
 		long v = 0;
 		for (int b = 0; b < wordBytes; b++) {
 			try {
@@ -100,5 +97,56 @@ abstract class FlipJumpDataType extends BuiltIn implements Dynamic {
 			}
 		}
 		return v;
+	}
+
+	// ---- combined-value builders shared by the subclasses ----
+
+	static String bitText(long[] values) {
+		BigInteger bit = BigInteger.ZERO;
+		for (int i = values.length - 1; i >= 0; i--) {
+			bit = bit.shiftLeft(1).or(BigInteger.valueOf(values[i] & 1));
+		}
+		return bit.toString();
+	}
+
+	static String hexText(long[] values) {
+		BigInteger hex = BigInteger.ZERO;
+		for (int i = values.length - 1; i >= 0; i--) {
+			hex = hex.shiftLeft(4).or(BigInteger.valueOf(values[i] & 0xf));
+		}
+		return "0x" + hex.toString(16);
+	}
+
+	static String strText(long[] values) {
+		StringBuilder sb = new StringBuilder("\"");
+		for (int c = 0; c + 8 <= values.length; c += 8) {
+			int ch = 0;
+			for (int b = 0; b < 8; b++) {
+				ch |= (int) (values[c + b] & 1) << b;
+			}
+			if (ch == 0) {
+				break; // NUL terminates
+			}
+			if (ch >= 0x20 && ch < 0x7f) {
+				sb.append((char) ch);
+			} else {
+				sb.append(String.format("\\x%02x", ch));
+			}
+		}
+		return sb.append('"').toString();
+	}
+
+	private int opBytes() {
+		DataTypeManager dtm = getDataTypeManager();
+		if (dtm != null) {
+			ProgramArchitecture arch = dtm.getProgramArchitecture();
+			if (arch != null && arch.getAddressFactory() != null) {
+				int wb = arch.getAddressFactory().getDefaultAddressSpace().getPointerSize();
+				if (wb > 0) {
+					return 2 * wb;
+				}
+			}
+		}
+		return -1;
 	}
 }

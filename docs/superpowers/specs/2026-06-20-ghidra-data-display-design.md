@@ -59,27 +59,22 @@ data n, bit=X, hex=Y, str=Z
   first 8 addresses = first char. Printed quoted.
 - Prefixes stay literally `bit=` / `hex=` (they name the per-word interpretation, not the radix).
 
-**Mechanism (final design — live editable typed runs).** A run is laid down as ONE
-length-specifiable `Dynamic` `BuiltIn` unit of one of three types — `bit.data`, `hex.data`,
-`str.data` — whose operand shows the value recomputed from the bytes (`bit`→decimal, `hex`→`0x…`,
-`str`→`"…"`). Because the value is the type's representation, retyping (cast bit↔hex↔str) or resizing
-the unit updates the value immediately — no stale comment. Manual recast is gated by
-`getLength(MemBuffer,maxLength)` returning −1 when `accepts()` is false: `hex` always; `bit`/`str`
-only on all-0/1 data; `str` also needs an op count that is a multiple of 8. The analyzer auto-picks
-str (printable, all-0/1, ×8) → bit (all-0/1) → hex.
+**Mechanism (final design — array of typed elements + a value field).** A run is laid down as a
+Ghidra **array** of one-op elements of one of three `BuiltIn` types — `bit.data`, `hex.data`,
+`str.data` (auto-picked: str printable+all-0/1+×8 → bit all-0/1 → hex). Being an array, it can be
+**split, retyped per-range, and labelled per-op** in the GUI. References into a run resolve to
+`DATA_<run>[opIndex]` when the op is unlabelled, or to **your label** when you place one (verified:
+labels override `[index]`). The run's **combined value** (bit→decimal, hex→`0x…`, str→`"…"`) is shown
+live by a custom listing field, `FlipJumpValueFieldFactory` (a `FieldFactory` ExtensionPoint),
+recomputed from the bytes every redraw — so retyping/splitting updates it with no stale comment.
+Enable the field via the listing's field formatter ("FlipJump Value").
 
-**Which op was hit.** This single unit can't *also* carry an op-relative offset (arrays give
-`[index]`, but an array can't show a custom computed value — verified). The resolution: keep each
-op's own `DATA_<bit>` label and lay the value-type on top. A flip/jump into a run then resolves to
-the exact op's label — `DATA_440` (op 2), `DATA_460 + dbit+x` (op 3) — instead of `<run>+0xNN`
-(verified in w=16 via `FjmIndexCheck`). The value lives on the type; the op identity lives on the
-labels; they don't conflict.
-
-Why not a custom aggregate-on-an-array: a program's `DataTypeManager` can't persist a custom type's
-Java-rendered text (so value types must be `BuiltIn`s), Ghidra renders an array's value only from
-per-element values or raw-byte char-strings (never a computed scalar), and `+N*dw` / subscript
-offsets aren't expressible in the plain-text operand field. The label-resolution approach sidesteps
-all three.
+This resolves the three-way tension empirically established earlier: a single unit can show a
+computed value **or** be a splittable/retypeable/`[index]`-navigable array, never both; an array's
+own value can only be per-element or a raw-byte char-string (never a computed scalar); a program's
+`DataTypeManager` can't persist a custom type's Java text. Splitting "value" onto a separate listing
+field, while the data stays an array, sidesteps all three and delivers value + edit + per-op
+identity together.
 
 ## Verification
 

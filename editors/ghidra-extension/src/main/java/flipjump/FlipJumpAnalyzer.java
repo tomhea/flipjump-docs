@@ -11,6 +11,7 @@ import ghidra.app.util.importer.MessageLog;
 import ghidra.program.model.address.Address;
 import ghidra.program.model.address.AddressSetView;
 import ghidra.program.model.address.AddressSpace;
+import ghidra.program.model.data.ArrayDataType;
 import ghidra.program.model.data.DataType;
 import ghidra.program.model.data.DataTypeConflictHandler;
 import ghidra.program.model.data.DataTypeManager;
@@ -236,13 +237,23 @@ public class FlipJumpAnalyzer extends AbstractAnalyzer {
 		Address start = ram.getAddress(startByte);
 		int lengthBytes = n * opBytes;
 
+		// Drop the interior auto DATA_ labels (keep the run start's) so an unlabelled op shows
+		// DATA_<run>[opIndex]; a label the user later places on an op overrides that with their label.
+		for (int t = 1; t < n; t++) {
+			Address interior = ram.getAddress(startByte + (long) t * opBytes);
+			Symbol prim = symbols.getPrimarySymbol(interior);
+			if (prim != null && prim.getName().startsWith("DATA_") && !prim.isPinned()) {
+				prim.delete();
+			}
+		}
 		try {
-			// One live, editable Dynamic unit over the run (auto-classified bit/hex/str). The per-op
-			// DATA_ labels are kept (not deleted), so a flip/jump into the run resolves to the exact
-			// op it hit; the value is the type's representation, recomputed from the bytes (no comment).
-			DataType dt = dtm.resolve(pickDataType(dtm, values), DataTypeConflictHandler.DEFAULT_HANDLER);
+			// An ARRAY of one-op bit/hex/str elements (auto-classified): split/retype/label it in the
+			// GUI, refs resolve to [index] or your label, and FlipJumpValueFieldFactory shows the live
+			// combined value (recomputed from the bytes) next to it.
+			DataType elem = dtm.resolve(pickElementType(dtm, values), DataTypeConflictHandler.DEFAULT_HANDLER);
+			ArrayDataType arr = new ArrayDataType(elem, n, opBytes);
 			listing.clearCodeUnits(start, start.add(lengthBytes - 1), false);
-			listing.createData(start, dt, lengthBytes);
+			listing.createData(start, arr);
 		} catch (Exception e) {
 			program.getBookmarkManager().setBookmark(start, BM_WARNING, BM_CATEGORY,
 					"data-run merge failed: " + e.getMessage());
@@ -250,7 +261,7 @@ public class FlipJumpAnalyzer extends AbstractAnalyzer {
 	}
 
 	/** Auto-classify a run: str (printable, all-0/1, multiple of 8) > bit (all-0/1) > hex. */
-	private static DataType pickDataType(DataTypeManager dtm, long[] values) {
+	private static DataType pickElementType(DataTypeManager dtm, long[] values) {
 		boolean allBits = true;
 		for (long v : values) {
 			if (v > 1) {
