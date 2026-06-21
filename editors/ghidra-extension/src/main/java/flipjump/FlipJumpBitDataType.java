@@ -5,19 +5,19 @@ import ghidra.program.model.data.DataType;
 import ghidra.program.model.data.DataTypeManager;
 
 /** One op read as a bit (0/1); a run of these reads as a binary number, LSB first. */
-public class FlipJumpBitData extends FlipJumpDataType {
+public class FlipJumpBitDataType extends FlipJumpDataBase {
 
-	public FlipJumpBitData() {
+	public FlipJumpBitDataType() {
 		this(null);
 	}
 
-	public FlipJumpBitData(DataTypeManager dtm) {
+	public FlipJumpBitDataType(DataTypeManager dtm) {
 		super("bit.data", dtm);
 	}
 
 	@Override
 	public DataType clone(DataTypeManager dtm) {
-		return dtm == getDataTypeManager() ? this : new FlipJumpBitData(dtm);
+		return dtm == getDataTypeManager() ? this : new FlipJumpBitDataType(dtm);
 	}
 
 	@Override

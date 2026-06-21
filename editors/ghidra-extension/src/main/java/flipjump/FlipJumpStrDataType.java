@@ -5,19 +5,19 @@ import ghidra.program.model.data.DataType;
 import ghidra.program.model.data.DataTypeManager;
 
 /** One op read as a bit; a run of these (8 ops per char, LSB-first bits) reads as text. */
-public class FlipJumpStrData extends FlipJumpDataType {
+public class FlipJumpStrDataType extends FlipJumpDataBase {
 
-	public FlipJumpStrData() {
+	public FlipJumpStrDataType() {
 		this(null);
 	}
 
-	public FlipJumpStrData(DataTypeManager dtm) {
+	public FlipJumpStrDataType(DataTypeManager dtm) {
 		super("str.data", dtm);
 	}
 
 	@Override
 	public DataType clone(DataTypeManager dtm) {
-		return dtm == getDataTypeManager() ? this : new FlipJumpStrData(dtm);
+		return dtm == getDataTypeManager() ? this : new FlipJumpStrDataType(dtm);
 	}
 
 	@Override

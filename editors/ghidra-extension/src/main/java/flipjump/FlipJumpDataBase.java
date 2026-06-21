@@ -19,9 +19,9 @@ import ghidra.program.model.mem.MemBuffer;
  * (bit→decimal / hex→{@code 0x…} / str→{@code "…"}) is shown live by
  * {@link FlipJumpValueFieldFactory}, which reads {@link #combinedValue} from the array's bytes.
  */
-abstract class FlipJumpDataType extends BuiltIn {
+abstract class FlipJumpDataBase extends BuiltIn {
 
-	FlipJumpDataType(String name, DataTypeManager dtm) {
+	FlipJumpDataBase(String name, DataTypeManager dtm) {
 		super(CategoryPath.ROOT, name, dtm);
 	}
 

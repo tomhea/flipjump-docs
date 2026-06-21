@@ -24,7 +24,7 @@ import ghidra.program.util.ProgramLocation;
 
 /**
  * A listing field that shows the live combined value of a FlipJump data run — an array of
- * {@link FlipJumpDataType} elements — computed from the bytes (bit→decimal, hex→{@code 0x…},
+ * {@link FlipJumpDataBase} elements — computed from the bytes (bit→decimal, hex→{@code 0x…},
  * str→{@code "…"}). Because it is recomputed every redraw, retyping the array (bit/hex/str) or
  * splitting it updates the value immediately, with no stale comment. Enable it via the listing's
  * field formatter ("FlipJump Value"). Auto-discovered as a {@link FieldFactory} ExtensionPoint.
@@ -62,11 +62,11 @@ public class FlipJumpValueFieldFactory extends FieldFactory {
 			return null;
 		}
 		Data d = (Data) obj;
-		FlipJumpDataType elem = elementType(d);
+		FlipJumpDataBase elem = elementType(d);
 		if (elem == null) {
 			return null;
 		}
-		long[] values = FlipJumpDataType.readValues(d, d.getLength());
+		long[] values = FlipJumpDataBase.readValues(d, d.getLength());
 		String text = elem.combinedValue(values);
 		AttributedString as = new AttributedString(text, new Color(0x0a4f8b), getMetrics());
 		FieldElement fe = new TextFieldElement(as, 0, 0);
@@ -86,12 +86,12 @@ public class FlipJumpValueFieldFactory extends FieldFactory {
 	}
 
 	/** The FlipJump element type if {@code d} is an array of one, else null. */
-	private static FlipJumpDataType elementType(Data d) {
+	private static FlipJumpDataBase elementType(Data d) {
 		DataType dt = d.getDataType();
 		if (dt instanceof Array) {
 			DataType e = ((Array) dt).getDataType();
-			if (e instanceof FlipJumpDataType) {
-				return (FlipJumpDataType) e;
+			if (e instanceof FlipJumpDataBase) {
+				return (FlipJumpDataBase) e;
 			}
 		}
 		return null;

@@ -185,6 +185,9 @@ public class FlipJumpAnalyzer extends AbstractAnalyzer {
 							insnExtents, monitor);
 					break;
 			}
+			// A flip is a WRITE — for EVERY op that flips a real bit (incl. IO/variable/input ops),
+			// not just instructions — so the flipped variable shows a "W" xref, never a bare "*".
+			markupFlipRef(refs, ram, at, op, dw);
 		}
 
 		// --- Pass 3: merge maximal runs of >=2 consecutive data ops into one "data n, ..." unit. ---
@@ -237,19 +240,12 @@ public class FlipJumpAnalyzer extends AbstractAnalyzer {
 		Address start = ram.getAddress(startByte);
 		int lengthBytes = n * opBytes;
 
-		// Drop the interior auto DATA_ labels (keep the run start's) so an unlabelled op shows
-		// DATA_<run>[opIndex]; a label the user later places on an op overrides that with their label.
-		for (int t = 1; t < n; t++) {
-			Address interior = ram.getAddress(startByte + (long) t * opBytes);
-			Symbol prim = symbols.getPrimarySymbol(interior);
-			if (prim != null && prim.getName().startsWith("DATA_") && !prim.isPinned()) {
-				prim.delete();
-			}
-		}
+		// Keep EVERY op's DATA_<bit> label (not just the run start). A flip/jump into the run then
+		// resolves to the hit op's own label, and the names survive when the user splits/retypes the
+		// run (every potential split boundary is already named, as a fresh analysis would name it).
 		try {
 			// An ARRAY of one-op bit/hex/str elements (auto-classified): split/retype/label it in the
-			// GUI, refs resolve to [index] or your label, and FlipJumpValueFieldFactory shows the live
-			// combined value (recomputed from the bytes) next to it.
+			// GUI; FlipJumpValueFieldFactory shows the live combined value (recomputed from the bytes).
 			DataType elem = dtm.resolve(pickElementType(dtm, values), DataTypeConflictHandler.DEFAULT_HANDLER);
 			ArrayDataType arr = new ArrayDataType(elem, n, opBytes);
 			listing.clearCodeUnits(start, start.add(lengthBytes - 1), false);
@@ -270,12 +266,12 @@ public class FlipJumpAnalyzer extends AbstractAnalyzer {
 			}
 		}
 		if (allBits && values.length % 8 == 0 && isPrintableString(values)) {
-			return new FlipJumpStrData(dtm);
+			return new FlipJumpStrDataType(dtm);
 		}
 		if (allBits) {
-			return new FlipJumpBitData(dtm);
+			return new FlipJumpBitDataType(dtm);
 		}
-		return new FlipJumpHexData(dtm);
+		return new FlipJumpHexDataType(dtm);
 	}
 
 	/** True if the all-0/1 run decodes to at least one printable char and no unprintable (non-NUL) one. */
@@ -325,6 +321,35 @@ public class FlipJumpAnalyzer extends AbstractAnalyzer {
 
 	// --------------------------------------------------------------- instruction markup
 
+	/**
+	 * A flip writes the flipped bit's word, so give the flip operand (op 0) a single primary WRITE
+	 * reference to that word's base op — for every op that flips a real bit, including IO / variable /
+	 * input ops, not just instructions. Replaces the SLEIGH export's DATA ("*") ref and the
+	 * read-modify-write pcode's READ/READ_WRITE refs so the variable shows a clean "W" xref.
+	 */
+	private static void markupFlipRef(ReferenceManager refs, AddressSpace ram, Address at, Op op,
+			long dw) {
+		if (op.flip == 0 || op.flip == dw || op.flip == dw + 1) {
+			return; // no flip operand (or the IO output bits, shown as ";" / "IO" / "IO+1")
+		}
+		for (Reference r : refs.getReferencesFrom(at, 0)) {
+			RefType t = r.getReferenceType();
+			if (t == RefType.READ || t == RefType.READ_WRITE || t == RefType.DATA) {
+				refs.delete(r);
+			}
+		}
+		long base = (op.flip / dw) * dw;
+		Reference wref = refs.addMemoryReference(at, ram.getAddress(base >> 3), RefType.WRITE,
+				SourceType.ANALYSIS, 0);
+		refs.setPrimary(wref, true);
+		// Drop any READ_WRITE the flipbit pcode left on another operand (sub-byte noise).
+		for (Reference r : refs.getReferencesFrom(at)) {
+			if (r.getReferenceType() == RefType.READ_WRITE) {
+				refs.delete(r);
+			}
+		}
+	}
+
 	private void markupInstruction(Program program, Listing listing, ReferenceManager refs,
 			SymbolTable symbols, AddressSpace ram, Op op, int opBytes, int w, long dw, int dbit,
 			List<long[]> insnExtents, TaskMonitor monitor) {
@@ -339,28 +364,7 @@ public class FlipJumpAnalyzer extends AbstractAnalyzer {
 		long flipByte = op.flip >> 3;
 		long jumpByte = op.jump >> 3;
 
-		// Flip operand (operand 0). The SLEIGH spec renders it as "<k>*dw + dbit + x" (a computed,
-		// clickable form like the jump). Add a PRIMARY WRITE reference to the base op (the flipped
-		// word's dw-aligned start) so Ghidra appends "=>LAB_<base>" and clicking navigates there
-		// (auto-creating the label if needed). Skip the no-op flip (0) and the IO output bits
-		// (dw, dw+1), which the spec renders as ";" / "IO" / "IO+1".
-		if (op.flip != 0 && op.flip != dw && op.flip != dw + 1) {
-			long base = (op.flip / dw) * dw;
-			Address baseAddr = ram.getAddress(base >> 3);
-			Reference wref = refs.addMemoryReference(at, baseAddr, RefType.WRITE, SourceType.ANALYSIS, 0);
-			refs.setPrimary(wref, true);
-		}
-
-		// A flip is conceptually a WRITE. Remove any READ / READ_WRITE references the flip's
-		// read-modify-write pcode produced, so the flipped byte shows a plain "W" xref, not "RW".
-		for (Reference r : refs.getReferencesFrom(at)) {
-			RefType t = r.getReferenceType();
-			if (t == RefType.READ || t == RefType.READ_WRITE) {
-				refs.delete(r);
-			}
-		}
-
-		// The jump reference (to the target's label, navigable) is created by the SLEIGH `goto JT`.
+		// (The flip WRITE reference is set for every op by markupFlipRef in the main pass.)
 
 		// Self-loop: jump target byte == this op's byte address. Display "self-loop" comes from the
 		// SLEIGH spec (loader-set selfloop context); here we just bookmark it.

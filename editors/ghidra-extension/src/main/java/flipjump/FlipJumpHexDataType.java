@@ -5,19 +5,19 @@ import ghidra.program.model.data.DataType;
 import ghidra.program.model.data.DataTypeManager;
 
 /** One op read as a nibble; a run of these reads as a hex number, LSB first. */
-public class FlipJumpHexData extends FlipJumpDataType {
+public class FlipJumpHexDataType extends FlipJumpDataBase {
 
-	public FlipJumpHexData() {
+	public FlipJumpHexDataType() {
 		this(null);
 	}
 
-	public FlipJumpHexData(DataTypeManager dtm) {
+	public FlipJumpHexDataType(DataTypeManager dtm) {
 		super("hex.data", dtm);
 	}
 
 	@Override
 	public DataType clone(DataTypeManager dtm) {
-		return dtm == getDataTypeManager() ? this : new FlipJumpHexData(dtm);
+		return dtm == getDataTypeManager() ? this : new FlipJumpHexDataType(dtm);
 	}
 
 	@Override
