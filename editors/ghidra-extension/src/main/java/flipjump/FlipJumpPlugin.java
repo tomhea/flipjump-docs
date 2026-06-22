@@ -11,6 +11,7 @@ import ghidra.framework.plugintool.PluginInfo;
 import ghidra.framework.plugintool.PluginTool;
 import ghidra.framework.plugintool.util.PluginStatus;
 import ghidra.program.model.listing.Program;
+import ghidra.util.Msg;
 
 /**
  * Adds the "FlipJump Value" listing field automatically, so a FlipJump program shows the live
@@ -39,17 +40,29 @@ public class FlipJumpPlugin extends ProgramPlugin {
 				|| !program.getLanguage().getProcessor().toString().equalsIgnoreCase("FlipJump")) {
 			return;
 		}
-		CodeViewerService cvs = tool.getService(CodeViewerService.class);
-		if (cvs == null) {
-			return;
+		try {
+			CodeViewerService cvs = tool.getService(CodeViewerService.class);
+			if (cvs == null) {
+				Msg.warn(this, "FlipJump: no CodeViewerService; cannot add the value field");
+				return;
+			}
+			FormatManager fm = cvs.getFormatManager();
+			FieldFormatModel model = fm.getCodeUnitFormat(); // the Instruction/Data listing model
+			if (model == null) {
+				Msg.warn(this, "FlipJump: no code-unit format model");
+				return;
+			}
+			if (hasValueField(model)) {
+				Msg.info(this, "FlipJump: value field already present");
+				return;
+			}
+			int col = model.getFactorys(0).length; // append to the end of the main (row 0) line
+			model.addFactory(new FlipJumpValueFieldFactory(), 0, col);
+			fm.update();
+			Msg.info(this, "FlipJump: added the FlipJump Value field to the listing (row 0, col " + col + ")");
+		} catch (Exception e) {
+			Msg.error(this, "FlipJump: failed to add the value field", e);
 		}
-		FormatManager fm = cvs.getFormatManager();
-		FieldFormatModel model = fm.getModel(FieldFormatModel.INSTRUCTION_OR_DATA);
-		if (model == null || hasValueField(model)) {
-			return;
-		}
-		// Append the value on its own row (it renders only for FlipJump data runs; null elsewhere).
-		model.addFactory(new FlipJumpValueFieldFactory(), model.getNumRows(), 0);
 	}
 
 	private static boolean hasValueField(FieldFormatModel model) {

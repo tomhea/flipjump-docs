@@ -58,7 +58,7 @@ public class FlipJumpValueFieldFactory extends FieldFactory {
 	@Override
 	public ListingField getField(ProxyObj<?> proxy, int varWidth) {
 		Object obj = proxy.getObject();
-		if (!enabled || !(obj instanceof Data)) {
+		if (!(obj instanceof Data)) {
 			return null;
 		}
 		Data d = (Data) obj;
