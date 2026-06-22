@@ -11,7 +11,6 @@ import ghidra.framework.plugintool.PluginInfo;
 import ghidra.framework.plugintool.PluginTool;
 import ghidra.framework.plugintool.util.PluginStatus;
 import ghidra.program.model.listing.Program;
-import ghidra.util.Msg;
 
 /**
  * Adds the "FlipJump Value" listing field automatically, so a FlipJump program shows the live
@@ -32,45 +31,77 @@ public class FlipJumpPlugin extends ProgramPlugin {
 
 	public FlipJumpPlugin(PluginTool tool) {
 		super(tool);
+		log("constructor");
 	}
 
 	@Override
 	protected void programActivated(Program program) {
-		if (program == null
-				|| !program.getLanguage().getProcessor().toString().equalsIgnoreCase("FlipJump")) {
+		log("programActivated lang=" + (program == null ? "null" : program.getLanguageID()));
+		addValueField(program);
+	}
+
+	@Override
+	protected void init() {
+		log("init currentProgram=" + (getCurrentProgram() == null ? "null"
+				: getCurrentProgram().getLanguageID()));
+		addValueField(getCurrentProgram());
+	}
+
+	private void addValueField(Program program) {
+		boolean fj = program != null
+				&& program.getLanguage().getProcessor().toString().equalsIgnoreCase("FlipJump");
+		log("addValueField fj=" + fj);
+		if (!fj) {
 			return;
 		}
 		try {
 			CodeViewerService cvs = tool.getService(CodeViewerService.class);
+			log("  CodeViewerService=" + (cvs != null));
 			if (cvs == null) {
-				Msg.warn(this, "FlipJump: no CodeViewerService; cannot add the value field");
 				return;
 			}
 			FormatManager fm = cvs.getFormatManager();
-			FieldFormatModel model = fm.getCodeUnitFormat(); // the Instruction/Data listing model
+			FieldFormatModel model = fm.getCodeUnitFormat();
+			log("  model=" + (model == null ? "null" : model.getName()));
 			if (model == null) {
-				Msg.warn(this, "FlipJump: no code-unit format model");
 				return;
 			}
-			if (hasValueField(model)) {
-				Msg.info(this, "FlipJump: value field already present");
-				return;
+			// The combined value is now shown as the data run's EOL comment (set by the analyzer),
+			// which renders cleanly on the data line. Remove the old custom value field that earlier
+			// versions added (it floated above an array's header), and drop any now-empty extra row.
+			int removed = 0;
+			for (int r = model.getNumRows() - 1; r >= 0; r--) {
+				FieldFactory[] fs = model.getFactorys(r);
+				for (int c = fs.length - 1; c >= 0; c--) {
+					if ("FlipJump Value".equals(fs[c].getFieldName())) {
+						model.removeFactory(r, c);
+						removed++;
+					}
+				}
 			}
-			int col = model.getFactorys(0).length; // append to the end of the main (row 0) line
-			model.addFactory(new FlipJumpValueFieldFactory(), 0, col);
-			fm.update();
-			Msg.info(this, "FlipJump: added the FlipJump Value field to the listing (row 0, col " + col + ")");
+			for (int r = model.getNumRows() - 1; r >= 1; r--) {
+				if (model.getFactorys(r).length == 0) {
+					model.removeRow(r);
+				}
+			}
+			if (removed > 0) {
+				fm.update();
+			}
+			log("  removed old value field x" + removed);
 		} catch (Exception e) {
-			Msg.error(this, "FlipJump: failed to add the value field", e);
+			log("  EXCEPTION " + e);
 		}
 	}
 
-	private static boolean hasValueField(FieldFormatModel model) {
-		for (FieldFactory f : model.getFactorys()) {
-			if (f instanceof FlipJumpValueFieldFactory) {
-				return true;
-			}
+	/** TEMP DEBUG: append a line to C:/temp/fj_plugin.log so the lifecycle is visible on disk. */
+	private static void log(String msg) {
+		try {
+			java.nio.file.Path p = java.nio.file.Paths.get("C:/temp/fj_plugin.log");
+			java.nio.file.Files.createDirectories(p.getParent());
+			java.nio.file.Files.write(p, ("FJPLUGIN " + msg + "\n").getBytes(),
+					java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND);
+		} catch (Exception e) {
+			// ignore
 		}
-		return false;
 	}
 }

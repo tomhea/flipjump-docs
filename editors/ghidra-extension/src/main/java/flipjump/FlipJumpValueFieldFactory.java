@@ -67,7 +67,7 @@ public class FlipJumpValueFieldFactory extends FieldFactory {
 			return null;
 		}
 		long[] values = FlipJumpDataBase.readValues(d, d.getLength());
-		String text = elem.combinedValue(values);
+		String text = "= " + elem.combinedValue(values);
 		AttributedString as = new AttributedString(text, new Color(0x0a4f8b), getMetrics());
 		FieldElement fe = new TextFieldElement(as, 0, 0);
 		return ListingTextField.createSingleLineTextField(this, proxy, fe, startX + varWidth, width,

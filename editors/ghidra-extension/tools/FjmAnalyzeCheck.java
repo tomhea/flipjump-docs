@@ -64,21 +64,30 @@ public class FjmAnalyzeCheck extends GhidraScript {
 		}
 
 		// Merged data runs are an ARRAY of one-op bit.data/hex.data/str.data elements (auto-classified);
-		// the combined value is shown live by FlipJumpValueFieldFactory (a listing field, GUI only).
+		// the combined value is the run's EOL comment (renders on the data line, keeps [index]).
 		java.util.List<String> runs = new java.util.ArrayList<>();
 		DataIterator di = currentProgram.getListing().getDefinedData(true);
 		while (di.hasNext()) {
 			Data d = di.next();
 			if (d.isArray()) {
 				String elem = ((ghidra.program.model.data.Array) d.getDataType()).getDataType().getName();
+				String cmt = currentProgram.getListing().getComment(CodeUnit.EOL_COMMENT, d.getAddress());
 				println("FJANALYZE DATARUN @" + d.getAddress() + " " + d.getMnemonicString()
-						+ " elem=" + elem);
-				runs.add(elem);
+						+ " elem=" + elem + " cmt=" + cmt);
+				runs.add(elem + "|" + cmt);
 			}
 		}
-		// run1 = [1,1,0,0,0,0,1,0] (8 ops, all 0/1, char 0x43) -> str.data; run2 = [5,2,0] -> hex.data
-		boolean runStr = runs.contains("str.data");
-		boolean runHex = runs.contains("hex.data");
+		// run1 = [1,1,0,0,0,0,1,0] (8 ops, char 0x43) -> str.data "C"; run2 = [5,2,0] -> hex.data 0x25
+		boolean runStr = false;
+		boolean runHex = false;
+		for (String s : runs) {
+			if (s.startsWith("str.data|") && s.contains("\"C\"")) {
+				runStr = true;
+			}
+			if (s.startsWith("hex.data|") && s.contains("0x25")) {
+				runHex = true;
+			}
+		}
 
 		boolean io = !currentProgram.getSymbolTable().getGlobalSymbols("IO").isEmpty();
 		println("FJANALYZE IO_LABEL=" + io);

@@ -251,11 +251,15 @@ public class FlipJumpAnalyzer extends AbstractAnalyzer {
 		}
 		try {
 			// An ARRAY of one-op bit/hex/str elements (auto-classified): split/retype/label it in the
-			// GUI; FlipJumpValueFieldFactory shows the live combined value (recomputed from the bytes).
-			DataType elem = dtm.resolve(pickElementType(dtm, values), DataTypeConflictHandler.DEFAULT_HANDLER);
-			ArrayDataType arr = new ArrayDataType(elem, n, opBytes);
+			// GUI. The combined value goes in the EOL comment (a built-in field that renders cleanly on
+			// the data line, unlike a custom field which floats above an array's header).
+			FlipJumpDataBase elem = pickElementType(dtm, values);
+			String value = "= " + elem.combinedValue(values);
+			DataType resolved = dtm.resolve(elem, DataTypeConflictHandler.DEFAULT_HANDLER);
+			ArrayDataType arr = new ArrayDataType(resolved, n, opBytes);
 			listing.clearCodeUnits(start, start.add(lengthBytes - 1), false);
 			listing.createData(start, arr);
+			setComment(listing, start, value);
 		} catch (Exception e) {
 			program.getBookmarkManager().setBookmark(start, BM_WARNING, BM_CATEGORY,
 					"data-run merge failed: " + e.getMessage());
@@ -263,7 +267,7 @@ public class FlipJumpAnalyzer extends AbstractAnalyzer {
 	}
 
 	/** Auto-classify a run: str (printable, all-0/1, multiple of 8) > bit (all-0/1) > hex. */
-	private static DataType pickElementType(DataTypeManager dtm, long[] values) {
+	private static FlipJumpDataBase pickElementType(DataTypeManager dtm, long[] values) {
 		boolean allBits = true;
 		for (long v : values) {
 			if (v > 1) {
