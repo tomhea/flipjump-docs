@@ -1,81 +1,152 @@
 /* FlipJump Ghidra extension — see README.md. */
 package flipjump;
 
+import java.util.Iterator;
+
 import ghidra.app.plugin.PluginCategoryNames;
 import ghidra.app.plugin.ProgramPlugin;
 import ghidra.app.services.CodeViewerService;
 import ghidra.app.util.viewer.field.FieldFactory;
 import ghidra.app.util.viewer.format.FieldFormatModel;
 import ghidra.app.util.viewer.format.FormatManager;
+import ghidra.framework.model.DomainObjectChangeRecord;
+import ghidra.framework.model.DomainObjectChangedEvent;
+import ghidra.framework.model.DomainObjectListener;
 import ghidra.framework.plugintool.PluginInfo;
 import ghidra.framework.plugintool.PluginTool;
 import ghidra.framework.plugintool.util.PluginStatus;
+import ghidra.program.model.address.Address;
+import ghidra.program.model.data.Array;
+import ghidra.program.model.data.DataType;
+import ghidra.program.model.listing.CodeUnit;
+import ghidra.program.model.listing.Data;
+import ghidra.program.model.listing.DataIterator;
+import ghidra.program.model.listing.Listing;
 import ghidra.program.model.listing.Program;
+import ghidra.program.util.ProgramChangeRecord;
+import ghidra.program.util.ProgramEvent;
 
 /**
- * Adds the "FlipJump Value" listing field automatically, so a FlipJump program shows the live
- * combined value (bit→decimal / hex→0x… / str→"…") next to each data run without the user having to
- * add the field by hand. When a FlipJump program is opened, the field is appended to the listing's
- * Instruction/Data format (once) if it is not already present.
+ * Keeps the "= &lt;value&gt;" EOL comment on FlipJump data runs in sync: the analyzer sets it at
+ * analysis time, and this plugin refreshes it live whenever a run is retyped or split (which fires
+ * CODE_ADDED / CODE_REMOVED), so retyping bit↔hex↔str updates the shown value immediately. Also
+ * removes the obsolete custom "FlipJump Value" listing field a previous version added.
  */
 //@formatter:off
 @PluginInfo(
 	status = PluginStatus.STABLE,
 	packageName = "FlipJump",
 	category = PluginCategoryNames.CODE_VIEWER,
-	shortDescription = "FlipJump listing value field",
-	description = "Shows the live combined value of FlipJump bit/hex/str data runs in the listing."
+	shortDescription = "FlipJump data-run value",
+	description = "Refreshes the live combined-value comment on FlipJump bit/hex/str data runs."
 )
 //@formatter:on
-public class FlipJumpPlugin extends ProgramPlugin {
+public class FlipJumpPlugin extends ProgramPlugin implements DomainObjectListener {
+
+	private boolean updating = false;
 
 	public FlipJumpPlugin(PluginTool tool) {
 		super(tool);
-		log("constructor");
 	}
 
 	@Override
 	protected void programActivated(Program program) {
-		log("programActivated lang=" + (program == null ? "null" : program.getLanguageID()));
-		addValueField(program);
+		removeObsoleteField();
+		if (isFlipJump(program)) {
+			program.addListener(this);
+		}
 	}
 
 	@Override
-	protected void init() {
-		log("init currentProgram=" + (getCurrentProgram() == null ? "null"
-				: getCurrentProgram().getLanguageID()));
-		addValueField(getCurrentProgram());
+	protected void programDeactivated(Program program) {
+		if (program != null) {
+			program.removeListener(this);
+		}
 	}
 
-	private void addValueField(Program program) {
-		boolean fj = program != null
-				&& program.getLanguage().getProcessor().toString().equalsIgnoreCase("FlipJump");
-		log("addValueField fj=" + fj);
-		if (!fj) {
+	@Override
+	public void domainObjectChanged(DomainObjectChangedEvent ev) {
+		if (updating || !ev.contains(ProgramEvent.CODE_ADDED, ProgramEvent.CODE_REMOVED)) {
 			return;
 		}
+		Program p = getCurrentProgram();
+		if (!isFlipJump(p)) {
+			return;
+		}
+		updating = true;
+		int tx = p.startTransaction("FlipJump value");
+		try {
+			for (Iterator<DomainObjectChangeRecord> it = ev.iterator(); it.hasNext();) {
+				DomainObjectChangeRecord rec = it.next();
+				if (rec instanceof ProgramChangeRecord) {
+					ProgramChangeRecord pcr = (ProgramChangeRecord) rec;
+					if (pcr.getStart() != null) {
+						refreshRange(p, pcr.getStart(), pcr.getEnd());
+					}
+				}
+			}
+		} catch (Exception e) {
+			// ignore
+		} finally {
+			p.endTransaction(tx, true);
+			updating = false;
+		}
+	}
+
+	/** Recompute the "= value" comment for every FlipJump data-run array in [start, end]. */
+	private static void refreshRange(Program p, Address start, Address end) {
+		Listing listing = p.getListing();
+		Address last = (end != null) ? end : start;
+		DataIterator di = listing.getDefinedData(start, true);
+		while (di.hasNext()) {
+			Data d = di.next();
+			if (d.getMinAddress().compareTo(last) > 0) {
+				break;
+			}
+			FlipJumpDataBase elem = element(d);
+			if (elem != null) {
+				long[] values = FlipJumpDataBase.readValues(d, d.getLength());
+				listing.setComment(d.getAddress(), CodeUnit.EOL_COMMENT,
+						"= " + elem.combinedValue(values));
+			}
+		}
+	}
+
+	private static FlipJumpDataBase element(Data d) {
+		DataType dt = d.getDataType();
+		if (dt instanceof Array) {
+			DataType e = ((Array) dt).getDataType();
+			if (e instanceof FlipJumpDataBase) {
+				return (FlipJumpDataBase) e;
+			}
+		}
+		return null;
+	}
+
+	private static boolean isFlipJump(Program p) {
+		return p != null
+				&& p.getLanguage().getProcessor().toString().equalsIgnoreCase("FlipJump");
+	}
+
+	/** Remove the obsolete custom "FlipJump Value" field (the value is an EOL comment now). */
+	private void removeObsoleteField() {
 		try {
 			CodeViewerService cvs = tool.getService(CodeViewerService.class);
-			log("  CodeViewerService=" + (cvs != null));
 			if (cvs == null) {
 				return;
 			}
 			FormatManager fm = cvs.getFormatManager();
 			FieldFormatModel model = fm.getCodeUnitFormat();
-			log("  model=" + (model == null ? "null" : model.getName()));
 			if (model == null) {
 				return;
 			}
-			// The combined value is now shown as the data run's EOL comment (set by the analyzer),
-			// which renders cleanly on the data line. Remove the old custom value field that earlier
-			// versions added (it floated above an array's header), and drop any now-empty extra row.
-			int removed = 0;
+			boolean changed = false;
 			for (int r = model.getNumRows() - 1; r >= 0; r--) {
 				FieldFactory[] fs = model.getFactorys(r);
 				for (int c = fs.length - 1; c >= 0; c--) {
 					if ("FlipJump Value".equals(fs[c].getFieldName())) {
 						model.removeFactory(r, c);
-						removed++;
+						changed = true;
 					}
 				}
 			}
@@ -84,22 +155,9 @@ public class FlipJumpPlugin extends ProgramPlugin {
 					model.removeRow(r);
 				}
 			}
-			if (removed > 0) {
+			if (changed) {
 				fm.update();
 			}
-			log("  removed old value field x" + removed);
-		} catch (Exception e) {
-			log("  EXCEPTION " + e);
-		}
-	}
-
-	/** TEMP DEBUG: append a line to C:/temp/fj_plugin.log so the lifecycle is visible on disk. */
-	private static void log(String msg) {
-		try {
-			java.nio.file.Path p = java.nio.file.Paths.get("C:/temp/fj_plugin.log");
-			java.nio.file.Files.createDirectories(p.getParent());
-			java.nio.file.Files.write(p, ("FJPLUGIN " + msg + "\n").getBytes(),
-					java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND);
 		} catch (Exception e) {
 			// ignore
 		}
