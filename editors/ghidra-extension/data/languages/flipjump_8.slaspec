@@ -1,0 +1,32 @@
+# FlipJump, word size w=8. Instruction = 2w = 16 bits = 2 bytes. See flipjump.sinc for semantics.
+define endian=little;
+define alignment=2;
+
+define space ram      type=ram_space      size=1  default;
+define space register type=register_space size=1;
+
+define register offset=0 size=1 [ PC ];
+
+# Context: jnext is set by the loader when the jump targets the next op (req: omit jump display).
+define register offset=16 size=4 contextreg;
+define context contextreg
+    jnext = (0,0)
+    selfloop = (1,1)
+    datactx = (2,2)
+;
+
+define token flipword (8) flipval=(0,7) foff=(0,3) fk=(4,7);
+define token jumpword (8) jumpval=(0,7) jlow=(0,3) jmul=(4,7) jdata=(4,7);
+
+@define WS "1"    # word size in bytes (w/8)
+@define OPBYTES "2"  # bytes per op = dw/8 = 2*WS (base op stride for the flip label)
+@define DW "16"   # dw = 2w (bit-address of the IO output-0 bit)
+@define DW1 "17"  # dw+1 (bit-address of the IO output-1 bit)
+@define LOG2DW "4"  # log2(dw)
+@define DBIT "12"      # dbit = w + log2(dw)
+@define DBITMAX "15"   # last dbit+x offset that fits in a word
+@define P_ZERO "flipval=0"
+@define P_IO0  "flipval=16"
+@define P_IO1  "flipval=17"
+@define P_DATA "jmul <= 0xf"   # data word: k <= 0xf (jmul is 4 bits here, so cheap)
+@include "flipjump.sinc"

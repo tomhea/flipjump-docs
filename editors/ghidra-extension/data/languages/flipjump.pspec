@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<!-- See Relax specification: Ghidra/Framework/SoftwareModeling/data/languages/processor_spec.rxg -->
+
+<processor_spec>
+  <programcounter register="PC"/>
+  <default_symbols>
+    <!-- Execution starts at bit-address 0, i.e. byte 0. -->
+    <symbol name="entry" address="ram:0" entry="true"/>
+  </default_symbols>
+</processor_spec>

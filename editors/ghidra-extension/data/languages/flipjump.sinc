@@ -1,0 +1,87 @@
+# Shared FlipJump instruction semantics + display, included by each flipjump_<w>.slaspec.
+#
+# FlipJump has one instruction, "flip ; jump": flip (invert) the bit at bit-address `flip`, then
+# jump to bit-address `jump`. Memory is bit-addressed but Ghidra is byte-addressed, so flip XORs
+# the bit at (a>>3, a&7) and jump branches to byte (b>>3).
+#
+# Operands are whole memory words (w bits). The per-variant .slaspec defines the `flipword` and
+# `jumpword` tokens, the ram space (w/8 bytes), and `@define WS`=w/8, `@define DW`=2w (the IO
+# output-0 bit), `@define DW1`=2w+1 (the IO output-1 bit). Apart from those, this file is identical
+# for every word size.
+#
+# Display rules:
+#   default          ->  <flip> ; <jump>
+#   flip == 0        ->          ; <jump>     (no-op flip; shown as "missing", per spec)
+#   flip == dw       ->  IO      ; <jump>     (IO output of 0)
+#   flip == dw+1     ->  IO+1    ; <jump>     (IO output of 1)
+
+# ---- flip operand: display + exported bit-address value ----
+# The special-value patterns come from the per-variant .slaspec ($(P_ZERO)/$(P_IO0)/$(P_IO1))
+# because a full 64-bit token field cannot carry an equality constraint (w=64 matches on 32-bit
+# sub-fields instead).
+# Offset-within-op display (foff = flip mod dw): nothing for 0, "dbit + x" inside the dbit window
+# (x = foff-dbit), otherwise "+ 0xNN". (drel just prints the computed x.)
+drel: rel       is foff                [ rel = foff - $(DBIT); ]                     { }
+foffpart: ""               is foff=0                                                { }
+foffpart: " + dbit+"^drel  is foff >= $(DBIT) & foff <= $(DBITMAX) & drel           { }
+foffpart: " + "^foff       is foff                                                  { }
+
+# Base op of the flipped word: its byte address is fk*OPBYTES (fk = op index = flipval/dw). Exporting
+# it as a ram varnode makes the operand render the label at that address (clickable), so the flip
+# shows "DATA_<base> + dbit+x" instead of a raw "k*dw" — the same trick the jump operand JT uses.
+fbase: tgt is fk [ tgt = fk * $(OPBYTES); ] { export *[ram]:1 tgt; }
+
+# Flip operand (operand 0). DYNAMIC (exports a temp, like the jump operand) so a primary WRITE
+# reference renders the flipped variable. The general form is "<base-label> + dbit + x".
+fdisp:        is $(P_ZERO) { local v:$(WS) = 0;       export v; }
+fdisp: "IO"   is $(P_IO0)  { local v:$(WS) = $(DW);   export v; }
+fdisp: "IO+1" is $(P_IO1)  { local v:$(WS) = $(DW1);  export v; }
+fdisp: fbase^foffpart is flipval & fbase & foffpart { local v:$(WS) = flipval; export v; }
+
+# ---- jump operand: the jump TARGET as a byte address ----
+# The jump's byte address (jump >> 3). It is displayed as the symbol at that address (so a jump to
+# op k reads as its OP_/DATA_/... label) and a `goto JT` branches there, so the operand is
+# click-navigable to the target.
+JT: tgt is jumpval [ tgt = jumpval >> 3; ] { export *[ram]:1 tgt; }
+
+# flip the bit at bit-address `addr` (shared by both constructors below).
+macro flipbit(addr) {
+    local fbyte:$(WS) = addr >> 3;
+    local sh:$(WS)   = addr & 7;
+    local mask:1 = 1;
+    mask = mask << sh:1;
+    local cur:1 = *[ram]:1 fbyte;
+    *[ram]:1 fbyte = cur ^ mask;
+}
+
+# A FlipJump "data" word: flip 0 and jump = k*dw with k <= 0xf. Shown as "data <k>" (a no-flow NOP),
+# with an empty mnemonic so the text sits in the operand column (aligned with "f ; j" ops). The
+# loader sets the `datactx` context bit ONLY for true data at/above 32*dw, so a data-pattern word in
+# the low region (datactx=0) instead renders as an ordinary op via the general constructors below.
+#
+# "k <= 0xf" is supplied per word size as $(P_DATA). For narrow words it is a cheap `jmul <= 0xf`,
+# but on the 57-bit w=64 `jmul` a SLEIGH `<=` makes LessEqualEquation.genPattern enumerate the field
+# combinatorially (compilation never finishes). "jmul <= 0xf" is equivalent to "the bits of jmul
+# above its low 4 are zero", so w=64 expresses it as equalities (jdmid=0 & jdhi=0) — a single mask
+# pattern, no enumeration.
+:"" "data "^jdata is datactx=1 & $(P_ZERO) ; jlow=0 & $(P_DATA) & jdata { }
+
+# Self-loop: the jump targets this op's own address (loader-set `selfloop` context). Shown as
+# "self-loop" (empty mnemonic so it aligns in the operand column); the goto to its own address makes
+# it click-navigable.
+:"" "self-loop" is selfloop=1 & fdisp ; JT {
+    flipbit(fdisp);
+    goto inst_start;
+}
+
+# Empty mnemonic, so flip is operand 0 and the jump target is operand 1 (its label). The `jnext`
+# context bit (loader-set when the jump targets the very next op) selects whether the jump operand
+# is shown: jnext=0 -> "flip ; <target>"; jnext=1 -> "flip ;".
+:"" fdisp ";" JT is selfloop=0 & jnext=0 & fdisp ; JT {
+    flipbit(fdisp);
+    goto JT;
+}
+:"" fdisp ";" is selfloop=0 & jnext=1 & fdisp ; JT {
+    flipbit(fdisp);
+    goto JT;
+}

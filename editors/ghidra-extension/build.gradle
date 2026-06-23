@@ -1,0 +1,40 @@
+// Builds the FlipJump Ghidra Extension. Based on Ghidra's Skeleton buildTemplate.gradle.
+//
+// Supply the Ghidra installation directory via the GHIDRA_INSTALL_DIR environment variable or a
+// Gradle project property:
+//     ./gradlew buildExtension                              (with GHIDRA_INSTALL_DIR exported)
+//     ./gradlew -PGHIDRA_INSTALL_DIR=<path> buildExtension
+
+//----------------------START "DO NOT MODIFY" SECTION------------------------------
+def ghidraInstallDir
+
+if (System.env.GHIDRA_INSTALL_DIR) {
+	ghidraInstallDir = System.env.GHIDRA_INSTALL_DIR
+}
+else if (project.hasProperty("GHIDRA_INSTALL_DIR")) {
+	ghidraInstallDir = project.getProperty("GHIDRA_INSTALL_DIR")
+}
+else {
+	throw new GradleException("GHIDRA_INSTALL_DIR is not defined!")
+}
+
+apply from: new File(ghidraInstallDir).getCanonicalPath() + "/support/buildExtension.gradle"
+//----------------------END "DO NOT MODIFY" SECTION-------------------------------
+
+repositories {
+	// No external repositories needed: the only third-party dependency (org.tukaani.xz) ships
+	// inside Ghidra and is already on the extension classpath.
+}
+
+dependencies {
+	// No external dependencies. See repositories{} above.
+}
+
+// Keep developer-only assets out of the shipped extension (the .sla files are built and included;
+// the .slaspec sources are kept for reference).
+buildExtension {
+	exclude 'tools/**'
+	exclude '.gitignore'
+	exclude 'dist/**'
+}
+

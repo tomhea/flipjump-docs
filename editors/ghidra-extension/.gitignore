@@ -1,0 +1,10 @@
+# Build outputs
+build/
+dist/
+lib/*.jar
+
+# Compiled SLEIGH (generated from *.slaspec by tools/build_sleigh.sh)
+data/languages/*.sla
+
+# Gradle
+.gradle/

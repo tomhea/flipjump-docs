@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<!-- See Relax specification: Ghidra/Framework/SoftwareModeling/data/languages/language_definitions.rxg -->
+
+<language_definitions>
+  <language processor="FlipJump"
+            endian="little"
+            size="8"
+            variant="default"
+            version="1.0"
+            slafile="flipjump_8.sla"
+            processorspec="flipjump.pspec"
+            id="flipjump:LE:8:default">
+    <description>FlipJump bit-addressed OISC, word size 8</description>
+    <compiler name="default" spec="flipjump.cspec" id="default"/>
+  </language>
+  <language processor="FlipJump"
+            endian="little"
+            size="16"
+            variant="default"
+            version="1.0"
+            slafile="flipjump_16.sla"
+            processorspec="flipjump.pspec"
+            id="flipjump:LE:16:default">
+    <description>FlipJump bit-addressed OISC, word size 16</description>
+    <compiler name="default" spec="flipjump.cspec" id="default"/>
+  </language>
+  <language processor="FlipJump"
+            endian="little"
+            size="32"
+            variant="default"
+            version="1.0"
+            slafile="flipjump_32.sla"
+            processorspec="flipjump.pspec"
+            id="flipjump:LE:32:default">
+    <description>FlipJump bit-addressed OISC, word size 32</description>
+    <compiler name="default" spec="flipjump.cspec" id="default"/>
+  </language>
+  <language processor="FlipJump"
+            endian="little"
+            size="64"
+            variant="default"
+            version="1.0"
+            slafile="flipjump_64.sla"
+            processorspec="flipjump.pspec"
+            id="flipjump:LE:64:default">
+    <description>FlipJump bit-addressed OISC, word size 64</description>
+    <compiler name="default" spec="flipjump.cspec" id="default"/>
+  </language>
+</language_definitions>
