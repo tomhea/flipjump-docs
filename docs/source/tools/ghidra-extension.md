@@ -71,7 +71,8 @@ GHIDRA_INSTALL_DIR="/path/to/ghidra_12.1_PUBLIC" bash tools/build_ext.sh
 
 The build compiles the SLEIGH spec and packages the extension. Its only third-party
 dependency (`org.tukaani.xz`, for version-3 LZMA2 files) ships inside Ghidra, so the
-build needs no network access.
+build needs no network access. This dated zip is the same artifact published as
+`FlipJump-Ghidra.zip` on the [release](https://github.com/tomhea/flipjump-docs/releases/tag/ghidra-ext-v1.0).
 
 ## How it reads a FlipJump binary
 
