@@ -41,6 +41,15 @@ Highlight `.fj` files in VS Code and JetBrains IDEs with the same `fj-dark` colo
 **[VS Code Marketplace →](https://marketplace.visualstudio.com/items?itemName=flipjump.flipjump)** · **[JetBrains Marketplace →](https://plugins.jetbrains.com/plugin/32134-flipjump)**
 :::
 
+:::{grid-item-card} 🐲 Ghidra extension
+:link: ghidra-extension
+:link-type: doc
+
+Reverse-engineer compiled `.fjm` binaries in Ghidra — a loader, SLEIGH processor, and analyzer for the one-instruction machine.
+
+**[Install →](ghidra-extension.md#how-to-install)**
+:::
+
 :::{grid-item-card} 🧠 bf2fj
 :link: bf2fj
 :link-type: doc
@@ -73,9 +82,10 @@ ide
 c2fj
 claude-skill
 editor-highlighting
+ghidra-extension
 bf2fj
 flip-jump
 esolangs
 ```
 
-The IDE is the easiest entry point — no local install. The compilers (c2fj, bf2fj) let you target FlipJump from higher-level languages. The upstream repo is where issues, contributions, and the language implementation live. The esolangs page is the canonical external reference.
+The IDE is the easiest entry point — no local install. The compilers (c2fj, bf2fj) let you target FlipJump from higher-level languages. The editor extensions add `.fj` highlighting and navigation, and the Ghidra extension goes the other way — reverse-engineering compiled `.fjm` binaries. The upstream repo is where issues, contributions, and the language implementation live. The esolangs page is the canonical external reference.

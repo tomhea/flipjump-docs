@@ -62,7 +62,7 @@ Hello World, prime sieve, calculator, quine — annotated.
 :link: tools/index
 :link-type: doc
 
-The browser IDE, c2fj (C compiler), bf2fj (Brainfuck compiler).
+The browser IDE, the c2fj (C) and bf2fj (Brainfuck) compilers, the Claude skill, editor highlighting for VS Code & JetBrains, a Ghidra extension for `.fjm` binaries, and the upstream repo & esolangs references.
 :::
 
 ::::
