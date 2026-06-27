@@ -39,7 +39,7 @@ jobs:
       # cannot. burnett01/rsync-deployments tag 8.0.5 (also reachable
       # via the floating @v8 release tag):
       - name: Deploy to fjdocs.tomhe.app via rsync
-        uses: burnett01/rsync-deployments@66257cad6bfeb2171d3b6bfa6c9a22279dd9c3a1
+        uses: burnett01/rsync-deployments@4d419d1dc46d4a8a2b6ceab2f951f0f93b2da8f5
         with:
           switches: -avzr --delete
           path: docs/_build/html/
