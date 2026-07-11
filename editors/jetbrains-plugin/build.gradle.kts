@@ -3,7 +3,7 @@ import org.jetbrains.intellij.platform.gradle.TestFrameworkType
 
 plugins {
     id("java")
-    id("org.jetbrains.intellij.platform") version "2.16.0"
+    id("org.jetbrains.intellij.platform") version "2.18.1"
     // Parses CHANGELOG.md (Keep a Changelog format) so the plugin's
     // "What's new" is generated from the same file VS Code renders as its
     // Changelog tab — single source of truth, no duplicated HTML.
