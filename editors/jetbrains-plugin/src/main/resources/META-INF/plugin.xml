@@ -12,6 +12,7 @@
         including distinct colours for macro definitions vs. macro calls, labels,
         constants, directives, types, numbers, strings, and comments.
         Ctrl/Cmd+click a macro name to jump to its <code>def</code>.
+        Supports FlipJump 1.6.0.
     ]]></description>
 
     <depends>com.intellij.modules.platform</depends>

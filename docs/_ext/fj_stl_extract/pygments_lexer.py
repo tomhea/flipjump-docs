@@ -12,7 +12,7 @@ Token mapping (Monarch → Pygments):
     keywords ['ns', 'rep']        → Keyword
     'def'                          → Keyword.Declaration
     types ['dbit','dw','w','bit'] → Keyword.Type
-    directives ['pad','reserve','segment','wflip'] → Name.Builtin
+    directives ['pad','reserve','segment','wflip','assert'] → Name.Builtin
     labels (ident before ':')     → Name.Label
     constants (ident before '=')  → Name.Constant
     macro names (after `def`)     → Name.Function
@@ -48,7 +48,7 @@ __all__ = ["FlipJumpLexer"]
 # call, even when they appear at line-start. Mirrors the negative
 # lookahead in the IDE's macro-call regex.
 _NON_MACRO_LEAD_WORDS = (
-    "def", "ns", "rep", "pad", "reserve", "segment", "wflip",
+    "def", "ns", "rep", "pad", "reserve", "segment", "wflip", "assert",
     "dbit", "dw", "w",
     # NOTE: `bit` is NOT in the IDE's `types` list, so it must NOT be
     # excluded here either. The IDE colours `bit` as a plain identifier.
@@ -125,7 +125,7 @@ class FlipJumpLexer(RegexLexer):
              bygroups(Name.Label, Whitespace, Punctuation)),
 
             # ---- Directives ----
-            (words(("pad", "reserve", "segment", "wflip"), suffix=r"\b"),
+            (words(("pad", "reserve", "segment", "wflip", "assert"), suffix=r"\b"),
              Name.Builtin),
 
             # ---- Well-known type-like names ----

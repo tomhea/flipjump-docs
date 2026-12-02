@@ -44,7 +44,7 @@ def test_ns_classifies_keyword_and_namespace_name():
 
 
 def test_directives_are_name_builtin():
-    for word in ("pad", "reserve", "segment", "wflip"):
+    for word in ("pad", "reserve", "segment", "wflip", "assert"):
         [(tt, txt)] = _kinds_with_text(word)
         assert tt is Name.Builtin
         assert txt == word

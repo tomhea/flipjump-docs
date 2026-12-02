@@ -9,7 +9,7 @@ public interface FlipJumpTokens {
     IElementType MACRO_DEF   = new FlipJumpTokenType("MACRO_DEF");    // name after `def`
     IElementType NAMESPACE   = new FlipJumpTokenType("NAMESPACE");    // name after `ns`
     IElementType MACRO_CALL  = new FlipJumpTokenType("MACRO_CALL");   // line-start invocation
-    IElementType DIRECTIVE   = new FlipJumpTokenType("DIRECTIVE");    // pad/reserve/segment/wflip
+    IElementType DIRECTIVE   = new FlipJumpTokenType("DIRECTIVE");    // pad/reserve/segment/wflip/assert
     IElementType TYPE        = new FlipJumpTokenType("TYPE");         // dbit/dw/w
     IElementType LABEL       = new FlipJumpTokenType("LABEL");        // foo:
     IElementType CONSTANT    = new FlipJumpTokenType("CONSTANT");     // foo =

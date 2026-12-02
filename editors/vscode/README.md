@@ -9,11 +9,13 @@ assembly language — the one-instruction esoteric language. Opens `.fj` files
 with the exact token colours used by the [FlipJump IDE](https://fj.tomhe.app)
 and the [docs site](https://fjdocs.tomhe.app).
 
+Supports FlipJump 1.6.0 (including its `assert` statement).
+
 ## What it highlights
 
 - `def` / `ns` / `rep` keywords, and the macro / namespace names they introduce
 - Macro calls at the start of a line (e.g. `stl.output "Hi"`)
-- Directives: `pad`, `reserve`, `segment`, `wflip`
+- Directives: `pad`, `reserve`, `segment`, `wflip`, `assert`
 - Types `dbit` / `dw` / `w`, labels (`loop:`), and constants (`X = ...`)
 - `//` comments, `"…"` / `'…'` strings, and `0x` / `0b` / decimal numbers
 - Operators and punctuation
