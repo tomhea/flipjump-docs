@@ -47,6 +47,13 @@ public class FlipJumpLexerTest {
         assertSame(FlipJumpTokens.NAMESPACE, typeOf("ns stl", "stl"));
     }
 
+    @Test public void constantWithASpaceBeforeTheEqualsIsNotAMacroCall() {
+        assertSame(FlipJumpTokens.CONSTANT, typeOf("foo = 5", "foo"));
+        assertSame(FlipJumpTokens.CONSTANT, typeOf("    foo = 5", "foo"));
+        assertSame(FlipJumpTokens.LABEL, typeOf("foo :", "foo"));
+        assertSame(FlipJumpTokens.MACRO_CALL, typeOf("foo 5", "foo"));
+    }
+
     @Test public void directives() {
         for (String d : new String[]{"pad", "reserve", "segment", "wflip", "assert"}) {
             assertSame(d, FlipJumpTokens.DIRECTIVE, typeOf(d, d));
@@ -144,10 +151,10 @@ public class FlipJumpLexerTest {
         assertSame(FlipJumpTokens.OPERATOR, typeOf("a + b", "+"));
     }
 
-    /** The documented line-start quirk: `hw =` is a macro call (hw not excluded),
-     *  while `dw =` stays a constant (dw is excluded) — exact lexer parity. */
-    @Test public void lineStartAssignIsMacroCallUnlessExcluded() {
-        assertSame(FlipJumpTokens.MACRO_CALL, typeOf("hw = w/4", "hw"));
+    /** A line-start `NAME =` is a constant, whether or not NAME is a word the
+     *  macro-call rule excludes. */
+    @Test public void lineStartAssignIsAConstant() {
+        assertSame(FlipJumpTokens.CONSTANT, typeOf("hw = w/4", "hw"));
         assertSame(FlipJumpTokens.CONSTANT, typeOf("dw = 2 * w", "dw"));
     }
 }

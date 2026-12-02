@@ -78,6 +78,8 @@ class FlipJumpLexer(RegexLexer):
             # An identifier at the START of a logical line, not one of
             # the language keywords/types, followed by either an args
             # list, a comment, or EOL, is coloured as a macro call.
+            # An argument never starts with `=` or `:`, so `foo = 5` and
+            # `foo :` are left to the constant and label rules.
             # The name may carry leading dots (namespace-relative: `.zero`,
             # `..foo`) and single dots between segments (`.a.b`), but never
             # consecutive dots after the first segment, and a lone `.` is
@@ -85,7 +87,7 @@ class FlipJumpLexer(RegexLexer):
             (r"(^[ \t]*)"
              r"((?!(?:" + "|".join(_NON_MACRO_LEAD_WORDS) + r")\b)"
              r"\.*[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)"
-             r"(?=[ \t]+[^;\s/]|[ \t]*(?://|$))",
+             r"(?=[ \t]+[^;\s/=:]|[ \t]*(?://|$))",
              bygroups(Whitespace, Name.Function.Magic)),
 
             # ---- Macro call after a rep(...) clause ----
@@ -95,7 +97,7 @@ class FlipJumpLexer(RegexLexer):
             (r"(\))([ \t]*)"
              r"((?!(?:" + "|".join(_NON_MACRO_LEAD_WORDS) + r")\b)"
              r"\.*[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)"
-             r"(?=[ \t]+[^;\s/]|[ \t]*(?://|$))",
+             r"(?=[ \t]+[^;\s/=:]|[ \t]*(?://|$))",
              bygroups(Punctuation, Whitespace, Name.Function.Magic)),
 
             (r"[ \t]+", Whitespace),

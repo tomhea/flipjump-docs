@@ -33,6 +33,10 @@ export const fixtures = [
   // ---- labels / constants ----
   { name: "label classification", src: "code_start:", find: "code_start", expect: "entity.name.label.flipjump" },
   { name: "constant classification", src: "dw = 2 * w", find: "dw", expect: "variable.other.constant.flipjump" },
+  { name: "a constant with a space before the = is not a macro call", src: "foo = 5", find: "foo", expect: "variable.other.constant.flipjump" },
+  { name: "an indented constant with a space before the =", src: "    foo = 5", find: "foo", expect: "variable.other.constant.flipjump" },
+  { name: "a label with a space before the : is not a macro call", src: "foo :", find: "foo", expect: "entity.name.label.flipjump" },
+  { name: "a macro call with an argument is still a call", src: "foo 5", find: "foo", expect: "entity.name.function.call.flipjump" },
   {
     name: "equality op does not trigger constant rule",
     src: "; a == b",

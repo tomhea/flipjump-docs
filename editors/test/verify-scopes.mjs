@@ -69,11 +69,10 @@ let smokeDetail = "";
 try {
   const toks = tokenize(grammar, program);
   const want = [
-    // `hw =` at line start is a macro call, NOT a constant: `hw` is not in the
-    // macro-call exclusion list, so the line-start macro rule wins — exactly as
-    // Pygments classifies it (verified against the lexer). Contrast `dw =`,
-    // where `dw` IS excluded and so stays a constant (see golden fixtures).
-    ["hw", "entity.name.function.call.flipjump"],
+    // `hw =` at line start is a constant, not a macro call: the line-start
+    // macro rule refuses a name that is followed by `=` (as the IDE and the
+    // Pygments lexer do).
+    ["hw", "variable.other.constant.flipjump"],
     ["prime_sieve_main", "entity.name.function.flipjump"],
     ["prime_loop_if", "entity.name.label.flipjump"],
     ["stl.startup_and_init_all", "entity.name.function.call.flipjump"],

@@ -83,6 +83,14 @@ def test_constant_classification():
     assert out[0] == (Name.Constant, "dw")
 
 
+def test_constant_with_a_space_before_the_equals_is_not_a_macro_call():
+    for src in ("foo = 5", "    foo = 5", "foo =5"):
+        assert _kinds_with_text(src)[0] == (Name.Constant, "foo"), src
+    # the controls: with an argument it is a call, and `foo :` is a label
+    assert _kinds_with_text("foo 5")[0] == (Name.Function.Magic, "foo")
+    assert _kinds_with_text("foo :")[0] == (Name.Label, "foo")
+
+
 def test_equality_op_does_not_trigger_constant_rule():
     """Regression: previously the constant rule used a bare `=` literal,
     so `a == b` mis-classified `a` as Name.Constant. (CR-ist M5 finding.)
