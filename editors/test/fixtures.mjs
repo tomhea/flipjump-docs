@@ -23,6 +23,28 @@ export const fixtures = [
   { name: "assert is a directive", src: "assert", find: "assert", expect: "keyword.other.directive.flipjump" },
   { name: "assert with a condition is not a macro call", src: 'assert n >= 1, "n must be at least 1"', find: "assert", expect: "keyword.other.directive.flipjump" },
 
+  // ---- where a statement starts: labels, calls after them, flip-jump ops, continued lines ----
+  { name: "a macro call after a label", src: "dst: hex.vec 4", find: "hex.vec", expect: "entity.name.function.call.flipjump" },
+  { name: "the label before a macro call", src: "dst: hex.vec 4", find: "dst", expect: "entity.name.label.flipjump" },
+  { name: "a macro call right after a label", src: "x:foo 1", find: "foo", expect: "entity.name.function.call.flipjump" },
+  { name: "a leading-dot macro call after a label", src: "zero: .bit 0", find: ".bit", expect: "entity.name.function.call.flipjump" },
+  { name: "a lone macro call after a label", src: "neg: .bit", find: ".bit", expect: "entity.name.function.call.flipjump" },
+  { name: "a flip-jump op after a label is not a call", src: "x: a + dbit; b", find: "a", expect: "variable.other.flipjump" },
+  { name: "a directive after a label", src: "x: wflip a, b", find: "x", expect: "entity.name.label.flipjump" },
+  { name: "the middle of a ternary is not a label", src: "foo c ? a : b", find: "a", expect: "variable.other.flipjump" },
+  { name: "the middle of a ternary in a flip-jump op", src: "; expr ? l1 : l0", find: "l1", expect: "variable.other.flipjump" },
+  { name: "a flip-jump op that starts with an expression", src: "IO + bit;", find: "IO", expect: "variable.other.flipjump" },
+  { name: "a flip-jump op with both operands", src: "label_ptr + dbit;l1", find: "label_ptr", expect: "variable.other.flipjump" },
+  { name: "a leading-dot flip-jump op", src: ".IO + (bit ? 1 : 0);", find: ".IO", expect: "variable.other.member.flipjump" },
+  { name: "a ; in a string does not end a call", src: "stl.output \"a;b\"", find: "stl.output", expect: "entity.name.function.call.flipjump" },
+  { name: "a ; in a char does not end a call", src: "stl.output_char ';'", find: "stl.output_char", expect: "entity.name.function.call.flipjump" },
+  { name: "a ; in a comment does not end a call", src: "foo 1 // a; b", find: "foo", expect: "entity.name.function.call.flipjump" },
+  { name: "~ is an operator", src: "foo ~1", find: "~", expect: "keyword.operator.flipjump" },
+  { name: "a continued line does not start a call", src: "wflip a, \\\n    b + dbit", find: "b", expect: "variable.other.flipjump" },
+  { name: "a continued line does not start a label", src: "foo c ? \\\n    a : b", find: "a", expect: "variable.other.flipjump" },
+  { name: "the line after a continued line starts a call", src: "foo a, \\\n    b\nbar 1", find: "bar", expect: "entity.name.function.call.flipjump" },
+  { name: "a rep header continued on the next line", src: "rep(n, i) \\\n    .add.step n", find: ".add.step", expect: "entity.name.function.call.flipjump" },
+
   // ---- types ----
   { name: "dbit is a type", src: "dbit", find: "dbit", expect: "support.type.flipjump" },
   { name: "dw is a type", src: "dw", find: "dw", expect: "support.type.flipjump" },
