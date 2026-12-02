@@ -35,6 +35,10 @@
         <!-- Ctrl/Cmd+click a macro name -> jump to its `def` declaration. -->
         <gotoDeclarationHandler
             implementation="app.tomhe.flipjump.FlipJumpGotoDeclarationHandler"/>
+        <!-- Which files declare which macro, so the jump reads only those. -->
+        <fileBasedIndex implementation="app.tomhe.flipjump.FlipJumpDefIndex"/>
+        <!-- The stl shipped with the plugin, as a read-only library of every project. -->
+        <additionalLibraryRootsProvider implementation="app.tomhe.flipjump.FlipJumpStlLibrary"/>
         <colorSettingsPage implementation="app.tomhe.flipjump.FlipJumpColorSettingsPage"/>
         <!-- Default fj-dark colours for the FLIPJUMP_* keys, so they apply out of
              the box without hard-coded TextAttributes (the deprecated route). -->

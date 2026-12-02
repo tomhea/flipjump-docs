@@ -95,4 +95,4 @@ try {
 record(smokeOk, "prime sieve excerpt tokenizes with expected scopes", smokeDetail);
 
 console.log(`\n${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+process.exitCode = fail ? 1 : 0; // (not process.exit: on Windows it can abort node mid-shutdown)

@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.4.0
+
+- **Go to definition is fast:** the `def`s of the workspace are indexed once and
+  kept current as files change, so a jump no longer reads every `.fj` file (in a
+  workspace of 1,250 files it took seconds per click).
+- **Go to definition reaches the standard library:** when the workspace does not
+  declare the macro, it looks in the stl of the installed `flipjump` Python
+  package, or else in a copy shipped with the extension. The new
+  `flipjump.stlPath` setting points it at another stl folder.
+- **Highlighting:**
+  - a macro call after a label is coloured as a macro call (`dst: hex.vec 4`);
+  - the name before the `:` of a ternary is no longer coloured as a label (`c ? a : b`);
+  - a flip-jump op that starts with an expression is no longer coloured as a macro call (`IO + bit;`), nor is the first name of a line that continues the one before it;
+  - `~` is coloured as an operator.
+
 ## 0.3.0
 
 - **FlipJump 1.6.0 support:** the new `assert condition, "message"` statement

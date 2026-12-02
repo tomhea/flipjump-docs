@@ -105,6 +105,25 @@ def test_bit_is_not_a_type():
     assert "bit" not in types
 
 
+def test_both_plugins_ship_the_same_stl():
+    """`npm run sync-stl` writes the stl into both plugins; go-to-definition
+    falls back to it, so the two copies must be the same files."""
+    copies = [
+        _EDITORS / "vscode" / "stl",
+        _EDITORS / "jetbrains-plugin" / "src" / "main" / "resources" / "flipjump-stl",
+    ]
+    contents = [
+        {
+            path.relative_to(copy).as_posix(): path.read_text(encoding="utf-8").replace("\r\n", "\n")
+            for path in sorted(copy.rglob("*"))
+            if path.is_file()
+        }
+        for copy in copies
+    ]
+    assert contents[0] == contents[1]
+    assert "runlib.fj" in contents[0] and "hex/math.fj" in contents[0]
+
+
 def test_synced_copies_are_byte_identical_to_canonical():
     """`npm run sync` copies the canonical grammar into the VS Code extension;
     the committed copy must match byte-for-byte."""

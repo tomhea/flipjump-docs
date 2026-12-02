@@ -21,6 +21,7 @@ editors/
 ├── flipjump-dark.tmTheme               # CANONICAL fj-dark theme (palette mirror)
 ├── colors.mjs                          # fj-dark palette for the preview renderer
 ├── sync.mjs                            # copies the canonical grammar into vscode/
+├── sync-stl.mjs                        # copies the stl (vendor/flip-jump) into both plugins
 ├── grammar.mjs                         # loads the grammar via vscode-textmate + oniguruma
 ├── test/                               # verifier + preview renderer
 ├── vscode/                             # VS Code extension (declarative)
@@ -33,7 +34,9 @@ editors/
 cd editors
 npm install          # vscode-textmate + oniguruma (+ optional resvg for the preview)
 npm run sync         # refresh the VS Code grammar copy from the canonical grammar
-npm run verify       # tokenize the golden cases (from test_pygments_lexer.py) and assert scopes
+npm run verify       # tokenize the golden cases (from test_pygments_lexer.py) and assert scopes;
+                     # then check the def scanner behind go-to-definition
+npm run sync-stl     # refresh the stl copy both plugins ship (then rebuild both)
 npm run render       # write test/preview.svg + preview.png (needs optional @resvg/resvg-js)
 ```
 
