@@ -2,7 +2,7 @@
   "name": "flipjump",
   "displayName": "FlipJump",
   "description": "Syntax highlighting and go-to-definition for the FlipJump assembly language (.fj), matching the FlipJump IDE and docs.",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "publisher": "flipjump",
   "license": "BSD-2-Clause",
   "icon": "icon.png",
@@ -37,6 +37,17 @@
     "theme": "dark"
   },
   "contributes": {
+    "configuration": {
+      "title": "FlipJump",
+      "properties": {
+        "flipjump.stlPath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine-overridable",
+          "markdownDescription": "The folder of the FlipJump standard library (`.../flipjump/stl`) that *Go to Definition* looks in when the workspace does not declare the macro. Empty: the stl of the installed `flipjump` Python package, or else the copy shipped with this extension."
+        }
+      }
+    },
     "languages": [
       {
         "id": "flipjump",

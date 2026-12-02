@@ -42,11 +42,21 @@ def _grammar() -> dict:
     return json.loads(_CANONICAL_GRAMMAR.read_text(encoding="utf-8"))
 
 
+def _all_rules(node: dict):
+    """Every rule of the grammar: the top-level patterns, the patterns nested in
+    a begin/end rule, and the repository's."""
+    for rule in node.get("patterns", []):
+        yield rule
+        yield from _all_rules(rule)
+    for entry in node.get("repository", {}).values():
+        yield from _all_rules(entry)
+
+
 def _pattern_match_by_scope(grammar: dict, scope: str) -> str:
-    for rule in grammar["patterns"]:
+    for rule in _all_rules(grammar):
         if rule.get("name") == scope:
             return rule["match"]
-    raise AssertionError(f"no top-level pattern with name {scope!r}")
+    raise AssertionError(f"no pattern with name {scope!r}")
 
 
 def _alternation_words(regex: str) -> set[str]:
@@ -59,16 +69,16 @@ def _alternation_words(regex: str) -> set[str]:
 def test_macro_call_exclusion_matches_lexer():
     """The negative-lookahead word-list in the macro-call rule must equal the
     lexer's ``_NON_MACRO_LEAD_WORDS`` exactly."""
-    grammar = _grammar()
-    macro_rule = next(
-        r["match"]
-        for r in grammar["patterns"]
-        if "(?!(?:" in r.get("match", "")
-    )
-    inner = re.search(r"\(\?!\(\?:([^)]*)\)", macro_rule)
-    assert inner, "could not find the (?!(?:...)) exclusion group"
-    grammar_words = set(inner.group(1).split("|"))
-    assert grammar_words == set(_NON_MACRO_LEAD_WORDS)
+    macro_rules = [
+        r["match"] for r in _all_rules(_grammar()) if "(?!(?:" in r.get("match", "")
+    ]
+    # at a statement's start, after a label, after a rep header, and on the
+    # line a rep header continues on
+    assert len(macro_rules) == 4
+    for macro_rule in macro_rules:
+        inner = re.search(r"\(\?!\(\?:([^)]*)\)", macro_rule)
+        assert inner, "could not find the (?!(?:...)) exclusion group"
+        assert set(inner.group(1).split("|")) == set(_NON_MACRO_LEAD_WORDS)
 
 
 def test_directive_and_type_words_partition_the_exclusion_list():
@@ -93,6 +103,25 @@ def test_bit_is_not_a_type():
         _pattern_match_by_scope(grammar, "support.type.flipjump")
     )
     assert "bit" not in types
+
+
+def test_both_plugins_ship_the_same_stl():
+    """`npm run sync-stl` writes the stl into both plugins; go-to-definition
+    falls back to it, so the two copies must be the same files."""
+    copies = [
+        _EDITORS / "vscode" / "stl",
+        _EDITORS / "jetbrains-plugin" / "src" / "main" / "resources" / "flipjump-stl",
+    ]
+    contents = [
+        {
+            path.relative_to(copy).as_posix(): path.read_text(encoding="utf-8").replace("\r\n", "\n")
+            for path in sorted(copy.rglob("*"))
+            if path.is_file()
+        }
+        for copy in copies
+    ]
+    assert contents[0] == contents[1]
+    assert "runlib.fj" in contents[0] and "hex/math.fj" in contents[0]
 
 
 def test_synced_copies_are_byte_identical_to_canonical():

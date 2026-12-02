@@ -2,114 +2,197 @@
   "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
   "name": "FlipJump",
   "scopeName": "source.flipjump",
-  "fileTypes": ["fj"],
+  "fileTypes": [
+    "fj"
+  ],
   "patterns": [
     {
-      "comment": "Strings first, so quoted content (e.g. \"def\") is never re-interpreted as code.",
-      "name": "string.quoted.double.flipjump",
-      "match": "\"([^\"\\\\]|\\\\.)*\""
+      "comment": "A rep(...) header that continues on the next line: the macro call is the first name there.",
+      "begin": "(\\))([ \\t]*)\\\\[ \\t]*\\n",
+      "beginCaptures": {
+        "1": {
+          "name": "punctuation.flipjump"
+        }
+      },
+      "end": "\\n",
+      "patterns": [
+        {
+          "match": "(^[ \\t]*)((?!(?:def|ns|rep|pad|reserve|segment|wflip|assert|dbit|dw|w)\\b)(?!(?:[^;\"'/\\n]|\"(?:[^\"\\\\]|\\\\.)*\"|'(?:[^'\\\\]|\\\\.)*'|/(?!/))*;)\\.*[A-Za-z_]\\w*(?:\\.[A-Za-z_]\\w*)*)(?=[ \\t]+[^;\\s/=:]|[ \\t]*(?://|$))",
+          "captures": {
+            "2": {
+              "name": "entity.name.function.call.flipjump"
+            }
+          }
+        },
+        {
+          "match": "\\\\[ \\t]*\\n"
+        },
+        {
+          "include": "#inline"
+        }
+      ]
     },
     {
-      "name": "string.quoted.single.flipjump",
-      "match": "'([^'\\\\]|\\\\.)*'"
+      "comment": "Line continuation: a trailing backslash joins the next physical line, which is then not the start of a statement (no label, no line-start macro call on it).",
+      "begin": "\\\\[ \\t]*\\n",
+      "end": "\\n",
+      "patterns": [
+        {
+          "match": "\\\\[ \\t]*\\n"
+        },
+        {
+          "include": "#inline"
+        }
+      ]
     },
     {
-      "comment": "Line continuation: a trailing backslash joins the next physical line.",
-      "match": "\\\\$"
-    },
-    {
-      "name": "comment.line.double-slash.flipjump",
-      "match": "//.*$"
-    },
-    {
-      "comment": "Macro call: an identifier at the start of a logical line that is not a language word, followed by args / a comment / EOL (an argument never starts with `=` or `:`, so `foo = 5` and `foo :` stay a constant and a label). The name may carry leading dots (namespace-relative: .zero, ..foo) and single dots between segments (.a.b) — but never consecutive dots after the first segment, and a lone dot is not a call. See docs/_ext/fj_stl_extract/pygments_lexer.py.",
-      "match": "(^[ \\t]*)((?!(?:def|ns|rep|pad|reserve|segment|wflip|assert|dbit|dw|w)\\b)\\.*[A-Za-z_]\\w*(?:\\.[A-Za-z_]\\w*)*)(?=[ \\t]+[^;\\s/=:]|[ \\t]*(?://|$))",
+      "comment": "A macro call after a label: `dst: hex.vec 4`.",
+      "match": "(^[ \\t]*)([A-Za-z_]\\w*)([ \\t]*)(:)(?!:)([ \\t]*)((?!(?:def|ns|rep|pad|reserve|segment|wflip|assert|dbit|dw|w)\\b)(?!(?:[^;\"'/\\n]|\"(?:[^\"\\\\]|\\\\.)*\"|'(?:[^'\\\\]|\\\\.)*'|/(?!/))*;)\\.*[A-Za-z_]\\w*(?:\\.[A-Za-z_]\\w*)*)(?=[ \\t]+[^;\\s/=:]|[ \\t]*(?://|$))",
       "captures": {
-        "2": { "name": "entity.name.function.call.flipjump" }
+        "2": {
+          "name": "entity.name.label.flipjump"
+        },
+        "4": {
+          "name": "punctuation.flipjump"
+        },
+        "6": {
+          "name": "entity.name.function.call.flipjump"
+        }
       }
     },
     {
-      "comment": "Macro call after a rep(...) clause: the closing paren then the macro name, e.g. `rep(n, i) bit.exact_xor ...`. The rep header itself is coloured by the other rules; this anchors on the `)` (Oniguruma has no variable-length look-behind to reach back to `rep`).",
-      "match": "(\\))([ \\t]*)((?!(?:def|ns|rep|pad|reserve|segment|wflip|assert|dbit|dw|w)\\b)\\.*[A-Za-z_]\\w*(?:\\.[A-Za-z_]\\w*)*)(?=[ \\t]+[^;\\s/=:]|[ \\t]*(?://|$))",
+      "comment": "Macro call: a name at the start of a statement that is not a language word, followed by args / a comment / EOL. An argument never starts with `=` or `:` (so `foo = 5` and `foo :` stay a constant and a label), and a statement with a `;` is a flip-jump op, not a call. The name may carry leading dots (namespace-relative: .zero, ..foo) and single dots between segments (.a.b) - but never consecutive dots after the first segment, and a lone dot is not a call. See docs/_ext/fj_stl_extract/pygments_lexer.py.",
+      "match": "(^[ \\t]*)((?!(?:def|ns|rep|pad|reserve|segment|wflip|assert|dbit|dw|w)\\b)(?!(?:[^;\"'/\\n]|\"(?:[^\"\\\\]|\\\\.)*\"|'(?:[^'\\\\]|\\\\.)*'|/(?!/))*;)\\.*[A-Za-z_]\\w*(?:\\.[A-Za-z_]\\w*)*)(?=[ \\t]+[^;\\s/=:]|[ \\t]*(?://|$))",
       "captures": {
-        "1": { "name": "punctuation.flipjump" },
-        "3": { "name": "entity.name.function.call.flipjump" }
+        "2": {
+          "name": "entity.name.function.call.flipjump"
+        }
       }
     },
     {
-      "comment": "def NAME — macro declaration.",
-      "match": "(\\bdef\\b)([ \\t]+)([A-Za-z_]\\w*)",
+      "comment": "Label: IDENT: at the start of a statement (the `a :` of a ternary `c ? a : b` is not one). The (?!:) avoids a `::` digraph.",
+      "match": "(^[ \\t]*)([A-Za-z_]\\w*)([ \\t]*)(:)(?!:)",
       "captures": {
-        "1": { "name": "keyword.control.flipjump" },
-        "3": { "name": "entity.name.function.flipjump" }
+        "2": {
+          "name": "entity.name.label.flipjump"
+        },
+        "4": {
+          "name": "punctuation.flipjump"
+        }
       }
     },
     {
-      "comment": "ns NAME — namespace declaration.",
-      "match": "(\\bns\\b)([ \\t]+)([A-Za-z_]\\w*)",
-      "captures": {
-        "1": { "name": "keyword.control.flipjump" },
-        "3": { "name": "entity.name.namespace.flipjump" }
-      }
-    },
-    {
-      "match": "\\brep\\b",
-      "name": "keyword.control.flipjump"
-    },
-    {
-      "comment": "Constant: IDENT = expr. The (?!=) keeps `a == b` out.",
-      "match": "([A-Za-z_]\\w*)([ \\t]*)(=)(?!=)",
-      "captures": {
-        "1": { "name": "variable.other.constant.flipjump" },
-        "3": { "name": "keyword.operator.flipjump" }
-      }
-    },
-    {
-      "comment": "Label: IDENT: at the head of a statement. The (?!:) avoids a `::` digraph.",
-      "match": "([A-Za-z_]\\w*)([ \\t]*)(:)(?!:)",
-      "captures": {
-        "1": { "name": "entity.name.label.flipjump" },
-        "3": { "name": "punctuation.flipjump" }
-      }
-    },
-    {
-      "match": "\\b(pad|reserve|segment|wflip|assert)\\b",
-      "name": "keyword.other.directive.flipjump"
-    },
-    {
-      "comment": "Well-known type-like names. NOT including `bit`, which the IDE colours as a plain identifier.",
-      "match": "\\b(dbit|dw|w)\\b",
-      "name": "support.type.flipjump"
-    },
-    {
-      "comment": "Leading-dot identifiers (namespace navigation): .foo, ..tables.x, ...deep",
-      "match": "\\.+[A-Za-z_][\\w.]*",
-      "name": "variable.other.member.flipjump"
-    },
-    {
-      "comment": "Bare or dotted identifiers: stl.startup, bit, _local",
-      "match": "[A-Za-z_][\\w.]*",
-      "name": "variable.other.flipjump"
-    },
-    {
-      "match": "0[xX][0-9a-fA-F]+",
-      "name": "constant.numeric.hex.flipjump"
-    },
-    {
-      "match": "0[bB][01]+",
-      "name": "constant.numeric.binary.flipjump"
-    },
-    {
-      "match": "\\d+",
-      "name": "constant.numeric.integer.flipjump"
-    },
-    {
-      "match": "[;,{}()\\[\\]]",
-      "name": "punctuation.flipjump"
-    },
-    {
-      "match": "[!=<>?@^|%&*+\\-/:#$]",
-      "name": "keyword.operator.flipjump"
+      "include": "#inline"
     }
-  ]
+  ],
+  "repository": {
+    "inline": {
+      "patterns": [
+        {
+          "comment": "Strings first, so quoted content (e.g. \"def\") is never re-interpreted as code.",
+          "name": "string.quoted.double.flipjump",
+          "match": "\"([^\"\\\\]|\\\\.)*\""
+        },
+        {
+          "name": "string.quoted.single.flipjump",
+          "match": "'([^'\\\\]|\\\\.)*'"
+        },
+        {
+          "name": "comment.line.double-slash.flipjump",
+          "match": "//.*$"
+        },
+        {
+          "comment": "Macro call after a rep(...) clause: the closing paren then the macro name, e.g. `rep(n, i) bit.exact_xor ...`. The rep header itself is coloured by the other rules; this anchors on the `)` (Oniguruma has no variable-length look-behind to reach back to `rep`).",
+          "match": "(\\))([ \\t]*)((?!(?:def|ns|rep|pad|reserve|segment|wflip|assert|dbit|dw|w)\\b)(?!(?:[^;\"'/\\n]|\"(?:[^\"\\\\]|\\\\.)*\"|'(?:[^'\\\\]|\\\\.)*'|/(?!/))*;)\\.*[A-Za-z_]\\w*(?:\\.[A-Za-z_]\\w*)*)(?=[ \\t]+[^;\\s/=:]|[ \\t]*(?://|$))",
+          "captures": {
+            "1": {
+              "name": "punctuation.flipjump"
+            },
+            "3": {
+              "name": "entity.name.function.call.flipjump"
+            }
+          }
+        },
+        {
+          "comment": "def NAME - macro declaration.",
+          "match": "(\\bdef\\b)([ \\t]+)([A-Za-z_]\\w*)",
+          "captures": {
+            "1": {
+              "name": "keyword.control.flipjump"
+            },
+            "3": {
+              "name": "entity.name.function.flipjump"
+            }
+          }
+        },
+        {
+          "comment": "ns NAME - namespace declaration.",
+          "match": "(\\bns\\b)([ \\t]+)([A-Za-z_]\\w*)",
+          "captures": {
+            "1": {
+              "name": "keyword.control.flipjump"
+            },
+            "3": {
+              "name": "entity.name.namespace.flipjump"
+            }
+          }
+        },
+        {
+          "match": "\\brep\\b",
+          "name": "keyword.control.flipjump"
+        },
+        {
+          "comment": "Constant: IDENT = expr. The (?!=) keeps `a == b` out.",
+          "match": "([A-Za-z_]\\w*)([ \\t]*)(=)(?!=)",
+          "captures": {
+            "1": {
+              "name": "variable.other.constant.flipjump"
+            },
+            "3": {
+              "name": "keyword.operator.flipjump"
+            }
+          }
+        },
+        {
+          "match": "\\b(pad|reserve|segment|wflip|assert)\\b",
+          "name": "keyword.other.directive.flipjump"
+        },
+        {
+          "comment": "Well-known type-like names. NOT including `bit`, which the IDE colours as a plain identifier.",
+          "match": "\\b(dbit|dw|w)\\b",
+          "name": "support.type.flipjump"
+        },
+        {
+          "comment": "Leading-dot identifiers (namespace navigation): .foo, ..tables.x, ...deep",
+          "match": "\\.+[A-Za-z_][\\w.]*",
+          "name": "variable.other.member.flipjump"
+        },
+        {
+          "comment": "Bare or dotted identifiers: stl.startup, bit, _local",
+          "match": "[A-Za-z_][\\w.]*",
+          "name": "variable.other.flipjump"
+        },
+        {
+          "match": "0[xX][0-9a-fA-F]+",
+          "name": "constant.numeric.hex.flipjump"
+        },
+        {
+          "match": "0[bB][01]+",
+          "name": "constant.numeric.binary.flipjump"
+        },
+        {
+          "match": "\\d+",
+          "name": "constant.numeric.integer.flipjump"
+        },
+        {
+          "match": "[;,{}()\\[\\]]",
+          "name": "punctuation.flipjump"
+        },
+        {
+          "match": "[!=<>?@^|%&*+\\-/:#$~]",
+          "name": "keyword.operator.flipjump"
+        }
+      ]
+    }
+  }
 }

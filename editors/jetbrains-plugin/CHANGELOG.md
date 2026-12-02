@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.4.0]
+
+### Added
+
+- **Go to definition reaches the standard library:** when the project does not
+  declare the macro, the jump goes to the project's libraries (such as the
+  installed `flipjump` Python package), or else to a copy of the stl shipped with
+  the plugin.
+
+### Changed
+
+- **Go to definition is fast:** it asks an index which files declare the macro,
+  instead of reading every `.fj` file of the project on each jump.
+
+### Fixed
+
+- A macro call after a label is coloured as a macro call (`dst: hex.vec 4`).
+- The name before the `:` of a ternary is no longer coloured as a label (`c ? a : b`).
+- A flip-jump op that starts with an expression is no longer coloured as a macro call (`IO + bit;`), nor is the first name of a line that continues the one before it.
+- `~` is an operator (it was flagged as a bad character).
+
 ## [0.3.0]
 
 ### Added

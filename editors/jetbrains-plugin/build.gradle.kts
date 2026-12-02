@@ -11,7 +11,7 @@ plugins {
 }
 
 group = "app.tomhe.flipjump"
-version = "0.3.0"
+version = "0.4.0"
 
 repositories {
     mavenCentral()
@@ -30,6 +30,8 @@ dependencies {
         testFramework(TestFrameworkType.Platform)
     }
     testImplementation("junit:junit:4.13.2")
+    // The platform's test framework needs it at run time and does not bring it.
+    testImplementation("org.opentest4j:opentest4j:1.3.0")
 }
 
 intellijPlatform {

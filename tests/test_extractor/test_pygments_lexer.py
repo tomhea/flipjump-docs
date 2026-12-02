@@ -7,6 +7,7 @@ to the IDE at fj.tomhe.app.
 
 from __future__ import annotations
 
+import pytest
 from pygments.token import (
     Comment,
     Keyword,
@@ -89,6 +90,38 @@ def test_constant_with_a_space_before_the_equals_is_not_a_macro_call():
     # the controls: with an argument it is a call, and `foo :` is a label
     assert _kinds_with_text("foo 5")[0] == (Name.Function.Magic, "foo")
     assert _kinds_with_text("foo :")[0] == (Name.Label, "foo")
+
+
+# (what it shows, the source, the token, its type): where a statement starts - labels, the calls after them,
+# flip-jump ops and continued lines. The same cases are in editors/test/fixtures.mjs and FlipJumpLexerTest.java.
+STATEMENT_START_CASES = [
+    ('a macro call after a label', 'dst: hex.vec 4', 'hex.vec', Name.Function.Magic),
+    ('the label before a macro call', 'dst: hex.vec 4', 'dst', Name.Label),
+    ('a macro call right after a label', 'x:foo 1', 'foo', Name.Function.Magic),
+    ('a leading-dot macro call after a label', 'zero: .bit 0', '.bit', Name.Function.Magic),
+    ('a lone macro call after a label', 'neg: .bit', '.bit', Name.Function.Magic),
+    ('a flip-jump op after a label is not a call', 'x: a + dbit; b', 'a', Name),
+    ('a directive after a label', 'x: wflip a, b', 'x', Name.Label),
+    ('the middle of a ternary is not a label', 'foo c ? a : b', 'a', Name),
+    ('the middle of a ternary in a flip-jump op', '; expr ? l1 : l0', 'l1', Name),
+    ('a flip-jump op that starts with an expression', 'IO + bit;', 'IO', Name),
+    ('a flip-jump op with both operands', 'label_ptr + dbit;l1', 'label_ptr', Name),
+    ('a leading-dot flip-jump op', '.IO + (bit ? 1 : 0);', '.IO', Name.Other),
+    ('a ; in a string does not end a call', 'stl.output "a;b"', 'stl.output', Name.Function.Magic),
+    ('a ; in a char does not end a call', "stl.output_char ';'", 'stl.output_char', Name.Function.Magic),
+    ('a ; in a comment does not end a call', 'foo 1 // a; b', 'foo', Name.Function.Magic),
+    ('~ is an operator', 'foo ~1', '~', Operator),
+    ('a continued line does not start a call', 'wflip a, \\\n    b + dbit', 'b', Name),
+    ('a continued line does not start a label', 'foo c ? \\\n    a : b', 'a', Name),
+    ('the line after a continued line starts a call', 'foo a, \\\n    b\nbar 1', 'bar', Name.Function.Magic),
+    ('a rep header continued on the next line', 'rep(n, i) \\\n    .add.step n', '.add.step', Name.Function.Magic),
+]
+
+
+@pytest.mark.parametrize("name, src, find, expected", STATEMENT_START_CASES, ids=[c[0] for c in STATEMENT_START_CASES])
+def test_statement_start(name, src, find, expected):
+    kinds = dict((text, kind) for kind, text in reversed(_kinds_with_text(src)))  # the first token of each text
+    assert kinds[find] is expected, kinds
 
 
 def test_equality_op_does_not_trigger_constant_rule():

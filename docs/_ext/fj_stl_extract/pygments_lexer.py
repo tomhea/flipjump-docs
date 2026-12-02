@@ -28,7 +28,7 @@ Token mapping (Monarch → Pygments):
 
 from __future__ import annotations
 
-from pygments.lexer import RegexLexer, bygroups, words
+from pygments.lexer import RegexLexer, bygroups, default, include, words
 from pygments.token import (
     Comment,
     Keyword,
@@ -55,6 +55,30 @@ _NON_MACRO_LEAD_WORDS = (
 )
 
 
+# A macro call's name: it may carry leading dots (namespace-relative: `.zero`,
+# `..foo`) and single dots between segments (`.a.b`), but never consecutive
+# dots after the first segment, and a lone `.` is never a call.
+_NAME = r"\.*[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*"
+
+# A statement with a `;` outside strings and comments is a flip-jump op
+# (`a + dbit; b`), never a macro call.
+_NO_SEMICOLON = r"""(?!(?:[^;"'/\n]|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|/(?!/))*;)"""
+
+# The name of a macro call, where a statement may start: not a language word,
+# followed by an args list, a comment, or EOL. An argument never starts with
+# `=` or `:`, so `foo = 5` and `foo :` are left to the constant and label rules.
+_CALL = (
+    r"((?!(?:" + "|".join(_NON_MACRO_LEAD_WORDS) + r")\b)" + _NO_SEMICOLON + _NAME + r")"
+    r"(?=[ \t]+[^;\s/=:]|[ \t]*(?://|$))"
+)
+
+# `IDENT:` at the start of a statement. The `(?!:)` avoids a `::` digraph.
+# (The `a :` of a ternary `c ? a : b` is not at the start, so it is no label.)
+_LABEL = r"(^[ \t]*)([A-Za-z_]\w*)([ \t]*)(:)(?!:)"
+
+_CONTINUATION = r"\\[ \t]*\n"
+
+
 class FlipJumpLexer(RegexLexer):
     name = "FlipJump"
     aliases = ["fj", "flipjump", "FlipJump"]
@@ -63,6 +87,43 @@ class FlipJumpLexer(RegexLexer):
 
     tokens = {
         "root": [
+            # ---- Line continuation ----
+            # A trailing backslash joins the next physical line, which is then
+            # not the start of a statement. After a `rep(...)` header the next
+            # line starts with the macro call.
+            (r"(\))([ \t]*)(" + _CONTINUATION + r")",
+             bygroups(Punctuation, Whitespace, Whitespace), "continued_rep"),
+            (_CONTINUATION, Whitespace, "continued"),
+
+            # ---- The start of a statement (parity with the IDE) ----
+            # A macro call after a label: `dst: hex.vec 4`.
+            (_LABEL + r"([ \t]*)" + _CALL,
+             bygroups(Whitespace, Name.Label, Whitespace, Punctuation,
+                      Whitespace, Name.Function.Magic)),
+            # A macro call.
+            (r"(^[ \t]*)" + _CALL, bygroups(Whitespace, Name.Function.Magic)),
+            # A label.
+            (_LABEL, bygroups(Whitespace, Name.Label, Whitespace, Punctuation)),
+
+            include("inline"),
+        ],
+
+        # The line after a `rep(...) \`: its first name is the macro call.
+        "continued_rep": [
+            (r"([ \t]*)" + _CALL, bygroups(Whitespace, Name.Function.Magic),
+             ("#pop", "continued")),
+            default(("#pop", "continued")),
+        ],
+
+        # The rest of a continued statement: up to the end of a line that
+        # does not end with a backslash.
+        "continued": [
+            (_CONTINUATION, Whitespace),
+            (r"\n", Whitespace, "#pop"),
+            include("inline"),
+        ],
+
+        "inline": [
             # ---- Strings FIRST so quoted content isn't reinterpreted ----
             # (CR-ist M5 finding: previously a string like "def" had the
             # outer quote eaten by the catchall and `def` mis-classified
@@ -70,34 +131,13 @@ class FlipJumpLexer(RegexLexer):
             (r'"([^"\\]|\\.)*"', String.Double),
             (r"'([^'\\]|\\.)*'", String.Single),
 
-            # ---- Whitespace & comments ----
-            (r"\\\n", Whitespace),  # line continuation
             (r"//[^\n]*", Comment.Single),
-
-            # ---- Macro call detection (parity with the IDE) ----
-            # An identifier at the START of a logical line, not one of
-            # the language keywords/types, followed by either an args
-            # list, a comment, or EOL, is coloured as a macro call.
-            # An argument never starts with `=` or `:`, so `foo = 5` and
-            # `foo :` are left to the constant and label rules.
-            # The name may carry leading dots (namespace-relative: `.zero`,
-            # `..foo`) and single dots between segments (`.a.b`), but never
-            # consecutive dots after the first segment, and a lone `.` is
-            # never a call.
-            (r"(^[ \t]*)"
-             r"((?!(?:" + "|".join(_NON_MACRO_LEAD_WORDS) + r")\b)"
-             r"\.*[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)"
-             r"(?=[ \t]+[^;\s/=:]|[ \t]*(?://|$))",
-             bygroups(Whitespace, Name.Function.Magic)),
 
             # ---- Macro call after a rep(...) clause ----
             # `rep(n, i) bit.exact_xor ...` — the call follows the rep header,
             # so it isn't at line start. Anchor on the closing paren; the rep
             # header itself is coloured by the rules below.
-            (r"(\))([ \t]*)"
-             r"((?!(?:" + "|".join(_NON_MACRO_LEAD_WORDS) + r")\b)"
-             r"\.*[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)"
-             r"(?=[ \t]+[^;\s/=:]|[ \t]*(?://|$))",
+            (r"(\))([ \t]*)" + _CALL,
              bygroups(Punctuation, Whitespace, Name.Function.Magic)),
 
             (r"[ \t]+", Whitespace),
@@ -112,19 +152,12 @@ class FlipJumpLexer(RegexLexer):
             # ---- Other simple keywords ----
             (r"\brep\b", Keyword),
 
-            # ---- Labels and constants BEFORE type/directive rules ----
-            # so `dw = ...` is constant LHS, not a type word, and
-            # `foo:` is a label, not an ident.
-
-            # Constants: `IDENT = expr`. The `(?!=)` after `=` is critical
-            # so the rule does NOT fire on `a == b` (CR-ist M5 finding).
+            # ---- Constants BEFORE type/directive rules ----
+            # so `dw = ...` is constant LHS, not a type word.
+            # `IDENT = expr`. The `(?!=)` after `=` is critical so the rule
+            # does NOT fire on `a == b` (CR-ist M5 finding).
             (r"([A-Za-z_]\w*)([ \t]*)(=)(?!=)",
              bygroups(Name.Constant, Whitespace, Operator)),
-
-            # Labels: `IDENT:`. The `(?!:)` after `:` avoids matching
-            # the `::` digraph if FlipJump ever introduces one.
-            (r"([A-Za-z_]\w*)([ \t]*)(:)(?!:)",
-             bygroups(Name.Label, Whitespace, Punctuation)),
 
             # ---- Directives ----
             (words(("pad", "reserve", "segment", "wflip", "assert"), suffix=r"\b"),
@@ -149,7 +182,7 @@ class FlipJumpLexer(RegexLexer):
 
             # ---- Punctuation & operators ----
             (r"[;,{}()\[\]]", Punctuation),
-            (r"[!=<>?@^|%&*+\-/:#$]", Operator),
+            (r"[!=<>?@^|%&*+\-/:#$~]", Operator),
 
             # ---- Fallback ----
             (r".", Text),

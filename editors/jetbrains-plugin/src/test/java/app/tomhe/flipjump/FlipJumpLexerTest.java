@@ -54,6 +54,31 @@ public class FlipJumpLexerTest {
         assertSame(FlipJumpTokens.MACRO_CALL, typeOf("foo 5", "foo"));
     }
 
+    /** Where a statement starts: labels, the calls after them, flip-jump ops and
+     *  continued lines (the cases of editors/test/fixtures.mjs). */
+    @Test public void statementStart() {
+        assertSame("a macro call after a label", FlipJumpTokens.MACRO_CALL, typeOf("dst: hex.vec 4", "hex.vec"));
+        assertSame("the label before a macro call", FlipJumpTokens.LABEL, typeOf("dst: hex.vec 4", "dst"));
+        assertSame("a macro call right after a label", FlipJumpTokens.MACRO_CALL, typeOf("x:foo 1", "foo"));
+        assertSame("a leading-dot macro call after a label", FlipJumpTokens.MACRO_CALL, typeOf("zero: .bit 0", ".bit"));
+        assertSame("a lone macro call after a label", FlipJumpTokens.MACRO_CALL, typeOf("neg: .bit", ".bit"));
+        assertSame("a flip-jump op after a label is not a call", FlipJumpTokens.IDENTIFIER, typeOf("x: a + dbit; b", "a"));
+        assertSame("a directive after a label", FlipJumpTokens.LABEL, typeOf("x: wflip a, b", "x"));
+        assertSame("the middle of a ternary is not a label", FlipJumpTokens.IDENTIFIER, typeOf("foo c ? a : b", "a"));
+        assertSame("the middle of a ternary in a flip-jump op", FlipJumpTokens.IDENTIFIER, typeOf("; expr ? l1 : l0", "l1"));
+        assertSame("a flip-jump op that starts with an expression", FlipJumpTokens.IDENTIFIER, typeOf("IO + bit;", "IO"));
+        assertSame("a flip-jump op with both operands", FlipJumpTokens.IDENTIFIER, typeOf("label_ptr + dbit;l1", "label_ptr"));
+        assertSame("a leading-dot flip-jump op", FlipJumpTokens.IDENTIFIER, typeOf(".IO + (bit ? 1 : 0);", ".IO"));
+        assertSame("a ; in a string does not end a call", FlipJumpTokens.MACRO_CALL, typeOf("stl.output \"a;b\"", "stl.output"));
+        assertSame("a ; in a char does not end a call", FlipJumpTokens.MACRO_CALL, typeOf("stl.output_char ';'", "stl.output_char"));
+        assertSame("a ; in a comment does not end a call", FlipJumpTokens.MACRO_CALL, typeOf("foo 1 // a; b", "foo"));
+        assertSame("~ is an operator", FlipJumpTokens.OPERATOR, typeOf("foo ~1", "~"));
+        assertSame("a continued line does not start a call", FlipJumpTokens.IDENTIFIER, typeOf("wflip a, \\\n    b + dbit", "b"));
+        assertSame("a continued line does not start a label", FlipJumpTokens.IDENTIFIER, typeOf("foo c ? \\\n    a : b", "a"));
+        assertSame("the line after a continued line starts a call", FlipJumpTokens.MACRO_CALL, typeOf("foo a, \\\n    b\nbar 1", "bar"));
+        assertSame("a rep header continued on the next line", FlipJumpTokens.MACRO_CALL, typeOf("rep(n, i) \\\n    .add.step n", ".add.step"));
+    }
+
     @Test public void directives() {
         for (String d : new String[]{"pad", "reserve", "segment", "wflip", "assert"}) {
             assertSame(d, FlipJumpTokens.DIRECTIVE, typeOf(d, d));

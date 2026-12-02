@@ -33,6 +33,11 @@ straight there, several open a peek list. The clicked segment is used on its
 own, so the `hex.` namespace prefix is ignored (a macro is declared `def xor`
 inside `ns hex`).
 
+It looks in your workspace first. When no file there declares the macro, it goes
+to the standard library: the stl of the installed `flipjump` Python package, or
+else a copy that ships with the extension. Set `flipjump.stlPath` to use another
+stl folder.
+
 ## Colours
 
 The extension ships the exact `fj-dark` colours and applies them **only to

@@ -29,6 +29,10 @@ there, several open the usual navigation popup. The clicked segment is used on
 its own, so the `hex.` namespace prefix is ignored (a macro is declared
 `def xor` inside `ns hex`).
 
+It looks in your project first. When no file there declares the macro, it goes
+to the project's libraries (in PyCharm: the installed `flipjump` package and its
+stl), or else to a copy of the standard library that ships with the plugin.
+
 ## Install
 
 From the [JetBrains Marketplace](https://plugins.jetbrains.com/plugin/32134-flipjump):

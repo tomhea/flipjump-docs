@@ -34,17 +34,20 @@ public final class FlipJumpLexer extends LexerBase {
     private static final Pattern BIN       = Pattern.compile("0[bB][01]+");
     private static final Pattern INT       = Pattern.compile("\\d+");
     // Char-for-char port of the macro-call rule (negative-keyword lookahead +
-    // name + trailing arg/comment/EOL lookahead). The name may carry leading
-    // dots (`.zero`, `..foo`) and single dots between segments (`.a.b`), but
-    // not consecutive dots after the first segment, and a lone `.` is not a
-    // call. MULTILINE so `$` is EOL.
+    // no-`;` lookahead + name + trailing arg/comment/EOL lookahead). A statement
+    // with a `;` outside strings and comments is a flip-jump op (`a + dbit; b`),
+    // never a call. The name may carry leading dots (`.zero`, `..foo`) and single
+    // dots between segments (`.a.b`), but not consecutive dots after the first
+    // segment, and a lone `.` is not a call. MULTILINE so `$` is EOL.
     private static final Pattern MACRO_CALL = Pattern.compile(
-        "(?!(?:def|ns|rep|pad|reserve|segment|wflip|assert|dbit|dw|w)\\b)\\.*[A-Za-z_]\\w*(?:\\.[A-Za-z_]\\w*)*"
+        "(?!(?:def|ns|rep|pad|reserve|segment|wflip|assert|dbit|dw|w)\\b)"
+            + "(?!(?:[^;\"'/\\n]|\"(?:[^\"\\\\]|\\\\.)*\"|'(?:[^'\\\\]|\\\\.)*'|/(?!/))*;)"
+            + "\\.*[A-Za-z_]\\w*(?:\\.[A-Za-z_]\\w*)*"
             + "(?=[ \\t]+[^;\\s/=:]|[ \\t]*(?://|$))",
         Pattern.MULTILINE);
 
     private static final String PUNCTUATION_CHARS = ";,{}()[]";
-    private static final String OPERATOR_CHARS = "!=<>?@^|%&*+-/:#$";
+    private static final String OPERATOR_CHARS = "!=<>?@^|%&*+-/:#$~";
 
     private CharSequence buffer = "";
     private int bufferEnd;
@@ -159,7 +162,8 @@ public final class FlipJumpLexer extends LexerBase {
         if (isInMacroCallPosition(pos) && lookingAt(MACRO_CALL, pos)) return FlipJumpTokens.MACRO_CALL;
         boolean bare = w.indexOf('.') < 0;          // constant/label LHS is dot-free
         if (bare && followedBy(end, '=')) return FlipJumpTokens.CONSTANT;
-        if (bare && followedBy(end, ':')) return FlipJumpTokens.LABEL;
+        // a label starts a statement (the `a :` of a ternary `c ? a : b` is not one)
+        if (bare && followedBy(end, ':') && isAtStatementStart(pos)) return FlipJumpTokens.LABEL;
         if (DIRECTIVES.contains(w)) return FlipJumpTokens.DIRECTIVE;
         if (TYPES.contains(w))      return FlipJumpTokens.TYPE;
         return FlipJumpTokens.IDENTIFIER;
@@ -184,15 +188,60 @@ public final class FlipJumpLexer extends LexerBase {
         return i == 0 || ch(i - 1) == '\n';
     }
 
-    /** A statement-leading position where a macro call may appear: the line
-     *  start, or just after a {@code )} — the close of a {@code rep(...)} clause,
-     *  so {@code rep(n, i) bit.exact_xor ...} colours the call. (In valid
-     *  FlipJump a {@code ) NAME args} sequence only arises after rep.) */
-    private boolean isInMacroCallPosition(int pos) {
-        if (isAtLineStart(pos)) return true;
+    /** The offset just before the backslash that continues the line before the
+     *  one of {@code pos} into it (trailing blanks skipped), or -1 when that line
+     *  is not continued. {@code pos} must be at a line start. */
+    private int continuedFrom(int pos) {
         int i = pos;
         while (i > 0 && (ch(i - 1) == ' ' || ch(i - 1) == '\t')) i--;
+        if (i == 0) return -1;
+        i--;                                              // the newline
+        if (i > 0 && ch(i) == '\n' && ch(i - 1) == '\r') i--;
+        while (i > 0 && (ch(i - 1) == ' ' || ch(i - 1) == '\t')) i--;
+        return i > 0 && ch(i - 1) == '\\' ? i - 1 : -1;
+    }
+
+    /** True at the start of a statement: the start of a line that does not
+     *  continue the line before it. */
+    private boolean isAtStatementStart(int pos) {
+        return isAtLineStart(pos) && continuedFrom(pos) < 0;
+    }
+
+    /** True when {@code pos} follows a label that starts the statement:
+     *  {@code dst: hex.vec 4}. */
+    private boolean isAfterLabel(int pos) {
+        int i = pos;
+        while (i > 0 && (ch(i - 1) == ' ' || ch(i - 1) == '\t')) i--;
+        if (i == 0 || ch(i - 1) != ':') return false;
+        i--;
+        if (i > 0 && ch(i - 1) == ':') return false;      // `::`
+        while (i > 0 && (ch(i - 1) == ' ' || ch(i - 1) == '\t')) i--;
+        int end = i;
+        while (i > 0 && isAsciiWordChar(ch(i - 1))) i--;
+        return i < end && isLetterOrUnderscore(ch(i)) && isAtStatementStart(i);
+    }
+
+    private static boolean isAsciiWordChar(char c) {
+        return isLetterOrUnderscore(c) || (c >= '0' && c <= '9');
+    }
+
+    /** True when the nearest non-blank char before {@code i} is {@code )}. */
+    private boolean isAfterCloseParen(int i) {
+        while (i > 0 && (ch(i - 1) == ' ' || ch(i - 1) == '\t')) i--;
         return i > 0 && ch(i - 1) == ')';
+    }
+
+    /** A position where a macro call may appear: the start of a statement, after
+     *  the statement's label ({@code dst: hex.vec 4}), or just after a {@code )} —
+     *  the close of a {@code rep(...)} clause, so {@code rep(n, i) bit.exact_xor ...}
+     *  colours the call, also when the header continues on the next line. (In
+     *  valid FlipJump a {@code ) NAME args} sequence only arises after rep.) */
+    private boolean isInMacroCallPosition(int pos) {
+        if (isAtLineStart(pos)) {
+            int continued = continuedFrom(pos);
+            return continued < 0 || isAfterCloseParen(continued);
+        }
+        return isAfterCloseParen(pos) || isAfterLabel(pos);
     }
 
     /** True when {@code word} immediately precedes {@code pos} (whitespace-separated). */

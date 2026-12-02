@@ -7,7 +7,8 @@
   "type": "module",
   "scripts": {
     "sync": "node sync.mjs",
-    "verify": "node test/verify-scopes.mjs",
+    "sync-stl": "node sync-stl.mjs",
+    "verify": "node test/verify-scopes.mjs && node test/verify-defs.mjs",
     "render": "node test/render-preview.mjs",
     "check": "npm run sync && node test/verify-scopes.mjs"
   },
