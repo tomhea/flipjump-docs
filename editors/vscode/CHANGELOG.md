@@ -4,6 +4,9 @@
 
 - **FlipJump 1.6.0 support:** the new `assert condition, "message"` statement
   is highlighted as a directive (like `pad`, `reserve`, `segment`, `wflip`).
+- **Highlighting:** a constant written with a space before the `=` at the
+  start of a line (`foo = 5`) is coloured as a constant, not as a macro call;
+  likewise a label with a space before its `:`.
 
 ## 0.2.0
 

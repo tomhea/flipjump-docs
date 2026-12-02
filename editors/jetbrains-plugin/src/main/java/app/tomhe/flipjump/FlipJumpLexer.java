@@ -40,7 +40,7 @@ public final class FlipJumpLexer extends LexerBase {
     // call. MULTILINE so `$` is EOL.
     private static final Pattern MACRO_CALL = Pattern.compile(
         "(?!(?:def|ns|rep|pad|reserve|segment|wflip|assert|dbit|dw|w)\\b)\\.*[A-Za-z_]\\w*(?:\\.[A-Za-z_]\\w*)*"
-            + "(?=[ \\t]+[^;\\s/]|[ \\t]*(?://|$))",
+            + "(?=[ \\t]+[^;\\s/=:]|[ \\t]*(?://|$))",
         Pattern.MULTILINE);
 
     private static final String PUNCTUATION_CHARS = ";,{}()[]";
