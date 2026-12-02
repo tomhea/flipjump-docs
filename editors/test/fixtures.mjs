@@ -20,6 +20,8 @@ export const fixtures = [
   { name: "reserve is a directive", src: "reserve", find: "reserve", expect: "keyword.other.directive.flipjump" },
   { name: "segment is a directive", src: "segment", find: "segment", expect: "keyword.other.directive.flipjump" },
   { name: "wflip is a directive", src: "wflip", find: "wflip", expect: "keyword.other.directive.flipjump" },
+  { name: "assert is a directive", src: "assert", find: "assert", expect: "keyword.other.directive.flipjump" },
+  { name: "assert with a condition is not a macro call", src: 'assert n >= 1, "n must be at least 1"', find: "assert", expect: "keyword.other.directive.flipjump" },
 
   // ---- types ----
   { name: "dbit is a type", src: "dbit", find: "dbit", expect: "support.type.flipjump" },

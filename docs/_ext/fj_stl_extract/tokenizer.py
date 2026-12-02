@@ -44,7 +44,7 @@ class TokenKind(str, Enum):
     EOF = "EOF"
 
 
-KEYWORDS = frozenset({"def", "ns", "rep", "pad", "reserve", "segment", "wflip"})
+KEYWORDS = frozenset({"def", "ns", "rep", "pad", "reserve", "segment", "wflip", "assert"})
 
 # The Monaco tokenizer for the IDE classifies `dbit`, `dw`, `w`, `bit` as
 # "types" for syntax highlighting. They are NOT language keywords —

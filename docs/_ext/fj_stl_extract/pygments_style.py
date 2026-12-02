@@ -42,7 +42,7 @@ class FlipJumpDarkStyle(Style):
         # 'def', 'ns', 'rep'
         Keyword:                  "bold #569cd6",
         Keyword.Declaration:      "bold #569cd6",
-        # 'pad', 'reserve', 'segment', 'wflip'
+        # 'pad', 'reserve', 'segment', 'wflip', 'assert'
         Name.Builtin:             "#e07b39",
         # 'dbit', 'dw', 'w', 'bit'
         Keyword.Type:             "#4ec9b0",

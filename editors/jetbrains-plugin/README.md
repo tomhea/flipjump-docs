@@ -7,6 +7,9 @@
 Exact `fj-dark` syntax highlighting for `.fj` files in any JetBrains IDE
 (IntelliJ IDEA, PyCharm, CLion, WebStorm, GoLand, Rider, …).
 
+Supports [FlipJump](https://github.com/tomhea/flipjump) 1.6.0 (including its
+`assert` statement).
+
 This is a real IntelliJ Platform plugin with its own lexer and
 `SyntaxHighlighter`, so it reproduces the VS Code colours **exactly** —
 including the macro-call (gold) vs macro-definition (cyan) distinction that

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0
+
+- **FlipJump 1.6.0 support:** the new `assert condition, "message"` statement
+  is highlighted as a directive (like `pad`, `reserve`, `segment`, `wflip`).
+
 ## 0.2.0
 
 - **Go to definition:** Ctrl/Cmd+click (or F12) on a macro name jumps to its

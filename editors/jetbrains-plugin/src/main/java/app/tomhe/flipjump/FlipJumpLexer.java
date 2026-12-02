@@ -22,7 +22,7 @@ import java.util.regex.Pattern;
  */
 public final class FlipJumpLexer extends LexerBase {
     private static final Set<String> KEYWORDS   = Set.of("def", "ns", "rep");
-    private static final Set<String> DIRECTIVES = Set.of("pad", "reserve", "segment", "wflip");
+    private static final Set<String> DIRECTIVES = Set.of("pad", "reserve", "segment", "wflip", "assert");
     private static final Set<String> TYPES      = Set.of("dbit", "dw", "w");
 
     private static final Pattern STRING_DQ = Pattern.compile("\"([^\"\\\\]|\\\\.)*\"");
@@ -39,7 +39,7 @@ public final class FlipJumpLexer extends LexerBase {
     // not consecutive dots after the first segment, and a lone `.` is not a
     // call. MULTILINE so `$` is EOL.
     private static final Pattern MACRO_CALL = Pattern.compile(
-        "(?!(?:def|ns|rep|pad|reserve|segment|wflip|dbit|dw|w)\\b)\\.*[A-Za-z_]\\w*(?:\\.[A-Za-z_]\\w*)*"
+        "(?!(?:def|ns|rep|pad|reserve|segment|wflip|assert|dbit|dw|w)\\b)\\.*[A-Za-z_]\\w*(?:\\.[A-Za-z_]\\w*)*"
             + "(?=[ \\t]+[^;\\s/]|[ \\t]*(?://|$))",
         Pattern.MULTILINE);
 

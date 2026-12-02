@@ -23,14 +23,14 @@
     },
     {
       "comment": "Macro call: an identifier at the start of a logical line that is not a language word, followed by args / a comment / EOL. The name may carry leading dots (namespace-relative: .zero, ..foo) and single dots between segments (.a.b) — but never consecutive dots after the first segment, and a lone dot is not a call. See docs/_ext/fj_stl_extract/pygments_lexer.py.",
-      "match": "(^[ \\t]*)((?!(?:def|ns|rep|pad|reserve|segment|wflip|dbit|dw|w)\\b)\\.*[A-Za-z_]\\w*(?:\\.[A-Za-z_]\\w*)*)(?=[ \\t]+[^;\\s/]|[ \\t]*(?://|$))",
+      "match": "(^[ \\t]*)((?!(?:def|ns|rep|pad|reserve|segment|wflip|assert|dbit|dw|w)\\b)\\.*[A-Za-z_]\\w*(?:\\.[A-Za-z_]\\w*)*)(?=[ \\t]+[^;\\s/]|[ \\t]*(?://|$))",
       "captures": {
         "2": { "name": "entity.name.function.call.flipjump" }
       }
     },
     {
       "comment": "Macro call after a rep(...) clause: the closing paren then the macro name, e.g. `rep(n, i) bit.exact_xor ...`. The rep header itself is coloured by the other rules; this anchors on the `)` (Oniguruma has no variable-length look-behind to reach back to `rep`).",
-      "match": "(\\))([ \\t]*)((?!(?:def|ns|rep|pad|reserve|segment|wflip|dbit|dw|w)\\b)\\.*[A-Za-z_]\\w*(?:\\.[A-Za-z_]\\w*)*)(?=[ \\t]+[^;\\s/]|[ \\t]*(?://|$))",
+      "match": "(\\))([ \\t]*)((?!(?:def|ns|rep|pad|reserve|segment|wflip|assert|dbit|dw|w)\\b)\\.*[A-Za-z_]\\w*(?:\\.[A-Za-z_]\\w*)*)(?=[ \\t]+[^;\\s/]|[ \\t]*(?://|$))",
       "captures": {
         "1": { "name": "punctuation.flipjump" },
         "3": { "name": "entity.name.function.call.flipjump" }
@@ -73,7 +73,7 @@
       }
     },
     {
-      "match": "\\b(pad|reserve|segment|wflip)\\b",
+      "match": "\\b(pad|reserve|segment|wflip|assert)\\b",
       "name": "keyword.other.directive.flipjump"
     },
     {

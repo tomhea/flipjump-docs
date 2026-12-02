@@ -48,9 +48,10 @@ public class FlipJumpLexerTest {
     }
 
     @Test public void directives() {
-        for (String d : new String[]{"pad", "reserve", "segment", "wflip"}) {
+        for (String d : new String[]{"pad", "reserve", "segment", "wflip", "assert"}) {
             assertSame(d, FlipJumpTokens.DIRECTIVE, typeOf(d, d));
         }
+        assertSame(FlipJumpTokens.DIRECTIVE, typeOf("assert n >= 1, \"n must be at least 1\"", "assert"));
     }
 
     @Test public void types() {
