@@ -1,9 +1,11 @@
 # Changelog
 
-## [0.4.0]
+## [0.3.0]
 
 ### Added
 
+- **FlipJump 1.6.0 support:** the new `assert condition, "message"` statement
+  is highlighted as a directive (like `pad`, `reserve`, `segment`, `wflip`).
 - **Go to definition reaches the standard library:** when the project does not
   declare the macro, the jump goes to the project's libraries (such as the
   installed `flipjump` Python package), or else to a copy of the stl shipped with
@@ -17,22 +19,15 @@
 ### Fixed
 
 - A macro call after a label is coloured as a macro call (`dst: hex.vec 4`).
-- The name before the `:` of a ternary is no longer coloured as a label (`c ? a : b`).
-- A flip-jump op that starts with an expression is no longer coloured as a macro call (`IO + bit;`), nor is the first name of a line that continues the one before it.
-- `~` is an operator (it was flagged as a bad character).
-
-## [0.3.0]
-
-### Added
-
-- **FlipJump 1.6.0 support:** the new `assert condition, "message"` statement
-  is highlighted as a directive (like `pad`, `reserve`, `segment`, `wflip`).
-
-### Fixed
-
 - A constant written with a space before the `=` at the start of a line
   (`foo = 5`) is coloured as a constant, not as a macro call; likewise a label
   with a space before its `:`.
+- The name before the `:` of a ternary is no longer coloured as a label
+  (`c ? a : b`).
+- A flip-jump op that starts with an expression is no longer coloured as a macro
+  call (`IO + bit;`), nor is the first name of a line that continues the one
+  before it.
+- `~` is an operator (it was flagged as a bad character).
 
 ## [0.2.0]
 
